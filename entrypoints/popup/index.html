@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tankobon</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Tankobon</h1>
+      <button id="open-full" class="ghost" title="Open library in a tab">⤢</button>
+    </header>
+
+    <section id="page" class="card" hidden></section>
+
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="Search your library" aria-label="Search your library" />
+      <select id="filter" aria-label="Filter by status">
+        <option value="">All</option>
+        <option value="reading">Reading</option>
+        <option value="plan">Plan to read</option>
+        <option value="completed">Completed</option>
+        <option value="dropped">Dropped</option>
+      </select>
+    </div>
+
+    <ul id="list"></ul>
+    <p id="empty" class="muted" hidden>
+      Nothing yet. Open a chapter on any reading site and it shows up here.
+    </p>
+
+    <footer>
+      <span id="count" class="muted"></span>
+      <span>
+        <button id="export" class="ghost">Export</button>
+        <label class="ghost button">Import<input id="import" type="file" accept="application/json" hidden /></label>
+      </span>
+    </footer>
+
+    <datalist id="titles"></datalist>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

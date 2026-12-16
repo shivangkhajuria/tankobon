@@ -1,0 +1,25 @@
+{
+  "name": "tankobon",
+  "description": "Remembers which manga, manhwa and manhua chapter you read, on any site.",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox --mv3",
+    "build": "wxt build",
+    "build:firefox": "wxt build -b firefox --mv3",
+    "zip": "wxt zip",
+    "zip:firefox": "wxt zip -b firefox --mv3",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "e2e": "node scripts/e2e.mjs",
+    "postinstall": "wxt prepare"
+  },
+  "devDependencies": {
+    "playwright": "^1.59.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12",
+    "wxt": "^0.21.5"
+  }
+}

@@ -1,0 +1,97 @@
+// End-to-end check: loads the built extension into Playwright's Chromium, visits fake
+// reading-site pages served locally, and checks what landed in the library and popup.
+// Run `npm run build` first.
+import http from 'node:http';
+import path from 'node:path';
+import fs from 'node:fs';
+import { chromium } from 'playwright';
+
+const root = path.resolve(import.meta.dirname, '..');
+const extPath = path.join(root, '.output/chrome-mv3');
+const outDir = path.join(root, 'e2e-output');
+fs.mkdirSync(outDir, { recursive: true });
+
+const pages = {
+  '/manga/solo-leveling/chapter-120/': 'Solo Leveling Chapter 120 - Test Scans',
+  '/series/solo-leveling/chapter-121': 'Solo Leveling - Chapter 121 | Other Reader',
+  '/comic/view': 'Nano Machine Ep. 5', // no chapter in URL: should ask, not save
+  '/blog/post-1': 'My holiday photos',
+};
+const server = http.createServer((req, res) => {
+  const title = pages[new URL(req.url, 'http://x').pathname];
+  res.writeHead(title ? 200 : 404, { 'content-type': 'text/html' });
+  res.end(`<!doctype html><title>${title ?? 'Not found'}</title><h1>${title ?? ''}</h1>`);
+});
+await new Promise((r) => server.listen(0, r));
+const port = server.address().port;
+
+const ctx = await chromium.launchPersistentContext('', {
+  channel: 'chromium',
+  headless: true,
+  args: [`--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`],
+});
+let sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker'));
+const extId = new URL(sw.url()).host;
+
+const failures = [];
+const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!ok) failures.push(msg); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const badge = (url) => sw.evaluate(async (u) => {
+  const [t] = await chrome.tabs.query({ url: u });
+  return t ? chrome.action.getBadgeText({ tabId: t.id }) : null;
+}, url);
+
+/** Open a page and wait (up to 10s) for the extension to settle on the expected badge. */
+async function visit(host, p, expected) {
+  const page = await ctx.newPage();
+  await page.goto(`http://${host}:${port}${p}${p === '/comic/view' ? '?id=9' : ''}`);
+  await wait(1800); // the background waits ~1.5s for titles to settle
+  for (let i = 0; i < 40 && (await badge(page.url())) !== expected; i++) await wait(250);
+  return page;
+}
+
+const library = () => sw.evaluate(async () => {
+  const all = await chrome.storage.local.get(null);
+  return Object.entries(all).filter(([k]) => k.startsWith('s:')).map(([, v]) => v);
+});
+
+const p1 = await visit('localhost', '/manga/solo-leveling/chapter-120/', '✓');
+check((await badge(p1.url())) === '✓', 'chapter page on site A is saved automatically (badge ✓)');
+
+const p2 = await visit('127.0.0.1', '/series/solo-leveling/chapter-121', '✓');
+let lib = await library();
+check(lib.length === 1, `same series on a second site merges into one entry (got ${lib.length})`);
+check(lib[0]?.lastChapter === 121, `latest chapter is 121 (got ${lib[0]?.lastChapter})`);
+check(Object.keys(lib[0]?.sites ?? {}).length === 2, 'both sites are kept in the per-site history');
+
+const p3 = await visit('localhost', '/comic/view', '?');
+check((await badge(p3.url())) === '?', 'uncertain page asks instead of saving (badge ?)');
+check((await library()).length === 1, 'uncertain page was not saved');
+
+const p4 = await visit('localhost', '/blog/post-1', '');
+check((await badge(p4.url())) === '', 'normal page is ignored');
+
+// Confirm the uncertain page the way the popup's "Save it" button does.
+const popup = await ctx.newPage();
+await popup.goto(`chrome-extension://${extId}/popup.html?full=1`);
+await popup.evaluate(async (u) => {
+  const [t] = await chrome.tabs.query({ url: u });
+  await chrome.runtime.sendMessage({ type: 'confirm', tabId: t.id });
+}, p3.url());
+lib = await library();
+check(lib.some((s) => s.title === 'Nano Machine' && s.lastChapter === 5), '"Save it" stores the uncertain chapter');
+
+await popup.reload();
+await popup.waitForSelector('#list li');
+await popup.click('#list li .series-head .name >> text=Solo Leveling');
+const text = await popup.locator('#list').innerText();
+check(text.includes('Solo Leveling') && text.includes('Chapter 121') && text.includes('Nano Machine'), 'popup library lists both series');
+check(text.includes('localhost') && text.includes('127.0.0.1'), 'popup shows where each chapter was read');
+await popup.setViewportSize({ width: 520, height: 420 });
+await popup.screenshot({ path: path.join(outDir, 'library.png') });
+
+await ctx.close();
+server.close();
+console.log(failures.length ? `\n${failures.length} check(s) failed` : '\nAll e2e checks passed');
+process.exit(failures.length ? 1 : 0);

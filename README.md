@@ -1,0 +1,29 @@
+# Tankobon
+
+Browser extension that remembers which manga / manhwa / manhua / webtoon chapter you read, on any site, and which sites you read it on. Nothing is scraped: it only looks at pages you open yourself, and everything stays in your browser (local storage).
+
+## How it works
+- **Basic detection (every site):** reads each tab's URL and title, e.g. `…/solo-leveling/chapter-120` + "Solo Leveling Chapter 120 - Asura Scans". Sure → saved (badge ✓). Unsure → badge **?**, and you confirm in the popup. Blogs, Reddit, wikis, docs, etc. are ignored.
+- **Better detection (per site, optional):** grants access to one site and injects `tracker.content.ts`, which reads breadcrumbs / JSON-LD / Madara and MangaStream theme markup, and only saves after you've actually read (20 s on the page, or scrolled halfway).
+- **Matching:** same site + same URL slug → same series; then exact normalized title; then fuzzy title (trigram ≥ 0.88, so "Solo Leveling" and "Solo Leveling: Ragnarok" stay separate). **Fix** in the popup corrects a detection and teaches that site's slug.
+- **Library:** last chapter, every site you read it on (with continue links), status, rename/delete, JSON export/import.
+
+## Develop
+```bash
+npm install
+npm run dev            # Chrome with the extension loaded, hot reload
+npm run dev:firefox
+npm test               # unit tests (detector + library)
+npm run build && npm run e2e   # loads the built extension in Chromium against local fake reading sites
+```
+
+Load manually: `npm run build`, then `chrome://extensions` → Developer mode → **Load unpacked** → `.output/chrome-mv3`.
+Firefox (desktop and Android): `npm run build:firefox` → `.output/firefox-mv3`.
+
+## Layout
+- `lib/detect.ts`: chapter/series detection and scoring
+- `lib/normalize.ts`: title normalization and similarity
+- `lib/library.ts`: storage, matching, per-site history, export/import
+- `entrypoints/background.ts`: tab watching, badge, site modes, message API
+- `entrypoints/tracker.content.ts`: per-site page tracker (better detection)
+- `entrypoints/popup/`: popup and full-page library (`popup.html?full=1`)
