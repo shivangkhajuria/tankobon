@@ -14,7 +14,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "node scripts/e2e.mjs",
-    "postinstall": "wxt prepare"
+    "postinstall": "wxt prepare",
+    "icons": "node scripts/icons.mjs",
+    "store:assets": "wxt build && node scripts/store-assets.mjs"
   },
   "devDependencies": {
     "playwright": "^1.59.1",

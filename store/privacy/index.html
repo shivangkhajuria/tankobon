@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tankobon privacy policy</title>
+    <meta name="description" content="What the Tankobon browser extension stores, what it sends, and how to delete it." />
+    <style>
+      :root { --paper: #f5f0e6; --ink: #16151a; --muted: #6d675c; --line: #e2d9c7; --accent: #d93b22; color-scheme: light dark; }
+      @media (prefers-color-scheme: dark) { :root { --paper: #111014; --ink: #eeeae2; --muted: #9a958c; --line: #2c2a31; --accent: #ff6a4d; } }
+      body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; }
+      main { max-width: 720px; margin: 0 auto; padding: 48px 24px 80px; }
+      h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+      h2 { font-size: 19px; margin: 36px 0 8px; }
+      .muted { color: var(--muted); }
+      a { color: var(--accent); }
+      table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 8px 0; }
+      th, td { text-align: left; vertical-align: top; padding: 8px 10px 8px 0; border-top: 1px solid var(--line); }
+      th { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+      .summary { border-left: 4px solid var(--accent); padding: 4px 0 4px 16px; margin: 24px 0; }
+      li { margin: 4px 0; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Tankobon privacy policy</h1>
+      <p class="muted">Effective 16 December 2026</p>
+
+      <p class="summary">
+        <b>In short:</b> Tankobon keeps your reading library only in your own browser. There is no Tankobon server, no account, no analytics and no ads.
+        Nothing is sold or shared. The only thing that ever leaves your browser is the <b>title</b> of a series, sent to AniList to look up its cover art,
+        and only if you turn real covers on.
+      </p>
+
+      <h2>What Tankobon reads</h2>
+      <ul>
+        <li>
+          <b>The address and title of the tab you're viewing.</b> Tankobon checks them to work out whether the page is a manga, manhwa, manhua or webtoon chapter,
+          and which series and chapter it is. Pages that aren't chapters are ignored and not stored. Some sites, such as search engines and social networks, are never checked.
+        </li>
+        <li>
+          <b>Page content, only on sites where you turn on "Better detection".</b> On those sites Tankobon reads things like the page's breadcrumbs, headings
+          and structured data to find the series and chapter more reliably. It also notes how long the page has been visible and how far you've scrolled, to confirm you
+          actually read the chapter. Chrome asks your permission for each site, and you can turn it off at any time.
+        </li>
+      </ul>
+
+      <h2>What Tankobon stores, and where</h2>
+      <p>Everything is stored in your browser's extension storage on your device:</p>
+      <table>
+        <tr><th>Data</th><th>Why</th></tr>
+        <tr><td>Series titles, chapter numbers, chapter page addresses, the website they were on, and the time you read them</td><td>Your library, history, stats and "continue reading" links</td></tr>
+        <tr><td>Each series' reading status (Reading, Plan to read, Completed, Dropped)</td><td>Organising your library</td></tr>
+        <tr><td>Per-site settings (automatic, Better detection, paused)</td><td>Remembering your choices</td></tr>
+        <tr><td>Your cover-art choice, and the cover image address found for each series</td><td>Showing covers without looking them up again</td></tr>
+        <tr><td>Temporary state for open tabs</td><td>The icon badge; cleared when the browser closes</td></tr>
+      </table>
+      <p>
+        If you sign in to Chrome with sync turned on, Chrome does <b>not</b> sync this data: it stays on the device where you read.
+        Site icons on the new tab page come from Chrome's own local icon cache, so no request is made to fetch them.
+      </p>
+
+      <h2>What Tankobon sends, and to whom</h2>
+      <p>Nothing, unless you choose <b>Show covers</b> on the new tab page. Then:</p>
+      <ul>
+        <li>For each series in your library, its <b>title only</b> is sent to <a href="https://anilist.co">AniList</a> (<code>graphql.anilist.co</code>) to find its cover art. The sites and pages you read on, chapter numbers and your history are never sent. No cookies are sent with the request.</li>
+        <li>Cover images are then loaded from AniList's image servers.</li>
+        <li>Like any website, AniList receives your IP address with these requests. Its own <a href="https://anilist.co/terms">terms and privacy policy</a> apply.</li>
+      </ul>
+      <p>You can turn covers off again from the link at the bottom of the new tab page. No more requests are made after that.</p>
+
+      <h2>What Tankobon never does</h2>
+      <ul>
+        <li>It does not sell, rent or share your data with anyone.</li>
+        <li>It does not use your data for advertising, profiling or credit decisions.</li>
+        <li>It does not send your browsing history anywhere.</li>
+        <li>It does not run code downloaded from the internet.</li>
+      </ul>
+
+      <h2>Your control over your data</h2>
+      <ul>
+        <li><b>See it:</b> everything Tankobon stores is shown in its popup and on the new tab page.</li>
+        <li><b>Export it:</b> "Export" in the library saves a JSON file to your computer. That file is yours, and Tankobon never uploads it.</li>
+        <li><b>Delete it:</b> delete any series from the library (popup → open the series → Delete), or remove the extension. Removing it deletes everything it stored.</li>
+        <li><b>Pause it:</b> use "Pause this site" in the popup to stop tracking on any site.</li>
+      </ul>
+
+      <h2>Children</h2>
+      <p>Tankobon collects no personal information from anyone, including children.</p>
+
+      <h2>Changes</h2>
+      <p>If this policy changes, the new version will be posted here with a new effective date. A change that sends more data anywhere will always be opt-in.</p>
+
+      <h2>Contact</h2>
+      <p>Questions: <a href="mailto:CONTACT_EMAIL">CONTACT_EMAIL</a></p>
+    </main>
+  </body>
+</html>

@@ -34,3 +34,14 @@ Firefox (desktop and Android): `npm run build:firefox` → `.output/firefox-mv3`
 - `lib/ui.ts`: shared DOM helpers for the popup and new tab
 - `lib/covers.ts`: AniList cover lookup and title matching
 - `lib/stats.ts`: streaks, heatmap and other reading stats
+
+## Publishing
+
+Everything for the Chrome Web Store is in `store/`:
+
+- `store/LISTING.md`: listing text, permission reasons and privacy answers, ready to paste.
+- `store/privacy/index.html`: privacy policy page to host (fill in the contact email first).
+- `store/images/`: 1280×800 screenshots and promo tiles. Regenerate with `npm run store:assets`.
+- `store/icon.svg`: icon source. Regenerate `public/icon/*.png` with `npm run icons`.
+
+Upload the zip from `npm run zip`.
