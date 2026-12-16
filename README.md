@@ -46,6 +46,17 @@ Phones: Chrome, Brave and Safari on Android and iPhone don't support extensions 
 - **Real covers and genres (opt-in):** looked up on [AniList](https://anilist.co) by series title only.
 - **Backup & restore:** export your library to a file and import it anywhere.
 
+## Screenshots
+
+| | |
+|---|---|
+| ![Library grid](store/images/screenshot-2-library.png) | ![Series panel with rating, note and next chapter](store/images/screenshot-3-series.png) |
+| ![Stats, reading goal and patterns](store/images/screenshot-4-stats.png) | ![Toolbar popup](store/images/screenshot-5-popup.png) |
+| ![Dark theme](store/images/github/dark.png) | ![Settings](store/images/github/settings.png) |
+| ![First-run guide with sample library](store/images/github/welcome.png) | |
+
+All screenshots use made-up series titles and drawn covers.
+
 ## Privacy
 
 Your reading history never leaves your browser. The only network request Tankobon makes is the optional AniList cover lookup, which sends a series title and nothing else. Full details: [privacy policy](https://tankobon.pages.dev/privacy/).
@@ -86,7 +97,7 @@ npm run build && npm run e2e   # loads the built extension in Chromium against l
 
 - `store/LISTING.md`: Chrome Web Store listing text, permission reasons and privacy answers.
 - `store/site/`: privacy and support pages on Cloudflare Pages. Deploy with `npm run deploy:site`.
-- `store/images/`: screenshots and promo tiles. Regenerate with `npm run store:assets`.
+- `store/images/`: store screenshots and promo tiles, plus extra README views in `store/images/github/`. Regenerate with `npm run store:assets`.
 - `store/icon.svg`: icon source. Regenerate `public/icon/*.png` with `npm run icons`.
 
 ## Licence

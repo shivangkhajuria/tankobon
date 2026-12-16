@@ -147,6 +147,26 @@ await p.waitForSelector('.series-head');
 await p.locator('.series-head', { hasText: 'The Ninth Moon Swordsman' }).click();
 await p.waitForTimeout(300);
 await p.screenshot({ path: raw('popup') });
+
+// Extra views for the GitHub README (not uploaded to the store)
+await p.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+await newtab(1280, 760);
+await p.evaluate(() => document.querySelector('#home-split').remove());
+await p.screenshot({ path: raw('dark') });
+await p.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+await newtab(1280, 800);
+await p.click('#open-settings');
+await p.waitForSelector('#settings[open]');
+await p.evaluate(() => document.activeElement?.blur());
+await p.waitForTimeout(300);
+await p.screenshot({ path: raw('settings') });
+await sw.evaluate(() => chrome.storage.local.clear());
+await p.setViewportSize({ width: 1280, height: 760 });
+await p.goto(`chrome-extension://${extId}/newtab.html`);
+await p.waitForSelector('#empty:not([hidden])');
+await p.evaluate(() => document.fonts.ready);
+await p.waitForTimeout(400);
+await p.screenshot({ path: raw('welcome') });
 await ctx.close();
 
 // ---------- Framed images ----------
@@ -186,6 +206,10 @@ await frame('screenshot-2-library.png', { title: 'Your whole library at a glance
 await frame('screenshot-3-series.png', { title: 'Every chapter, with the date and time', sub: 'Ratings, private notes, every site you read it on, and a one-click next chapter.', img: 'detail', top: 140, width: 1040, height: 618 });
 await frame('screenshot-4-stats.png', { title: 'Streaks, goals and reading patterns', sub: 'Set a chapter goal and see when, where and what you read most.', img: 'stats', top: 130, width: 900 });
 await frame('screenshot-5-popup.png', { title: 'Your library, one click away', sub: 'Every site you read a series on, with continue links and timestamps.', img: 'popup', top: 140, width: 400, height: 620 });
+fs.mkdirSync(path.join(outDir, 'github'), { recursive: true });
+await frame('github/dark.png', { title: 'Easy on the eyes at night', sub: 'Light, dark and black-and-white ink themes, with six accent colours.', img: 'dark', top: 140, width: 1040, height: 618 });
+await frame('github/settings.png', { title: 'Make it yours', sub: 'Theme, clock, your name, a reading goal, and which sections to show.', img: 'settings', top: 140, width: 1040, height: 618 });
+await frame('github/welcome.png', { title: 'Nothing to set up', sub: 'Read a chapter anywhere and it appears here. Or try it with a sample library first.', img: 'welcome', top: 140, width: 1040, height: 618 });
 
 // Promo tiles
 await page.setViewportSize({ width: 440, height: 280 });
