@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import type { Cover } from './covers';
 import type { Detection } from './detect';
 import { normalizeTitle, similarity } from './normalize';
 
@@ -34,6 +35,10 @@ export interface Series {
   createdAt: number;
   sites: Record<string, SiteProgress>;
   reads: Read[];
+  /** Cover art from AniList (optional, opt-in). */
+  cover?: Cover;
+  /** When a cover lookup last ran, found or not, so it isn't repeated every time. */
+  coverCheckedAt?: number;
 }
 
 export interface Index {
@@ -56,6 +61,13 @@ export const originsFor = (domain: string) => [`*://${domain}/*`, `*://*.${domai
 const SERIES_PREFIX = 's:';
 const INDEX_KEY = 'index';
 const SITES_KEY = 'sites';
+const SETTINGS_KEY = 'settings';
+
+export interface Settings {
+  /** Real cover art via AniList: 'ask' until the user decides. */
+  covers: 'ask' | 'on' | 'off';
+}
+const DEFAULT_SETTINGS: Settings = { covers: 'ask' };
 
 const store = () => browser.storage.local;
 
@@ -93,6 +105,30 @@ export async function getSites(): Promise<Record<string, SiteState>> {
 
 export async function getSite(domain: string): Promise<SiteState> {
   return (await getSites())[domain] ?? { mode: 'auto' };
+}
+
+export async function getSettings(): Promise<Settings> {
+  const { [SETTINGS_KEY]: v } = await store().get(SETTINGS_KEY);
+  return { ...DEFAULT_SETTINGS, ...(v as Partial<Settings> | undefined) };
+}
+
+export function setSettings(patch: Partial<Settings>): Promise<Settings> {
+  return serial(async () => {
+    const next = { ...(await getSettings()), ...patch };
+    await store().set({ [SETTINGS_KEY]: next });
+    return next;
+  });
+}
+
+/** Save a cover lookup result (undefined = looked, nothing confident found). */
+export function setCover(id: string, cover: Cover | undefined, at = Date.now()): Promise<void> {
+  return serial(async () => {
+    const s = await getSeries(id);
+    if (!s) return;
+    s.cover = cover;
+    s.coverCheckedAt = at;
+    await store().set({ [SERIES_PREFIX + s.id]: s });
+  });
 }
 
 export function setSite(domain: string, patch: Partial<SiteState>): Promise<SiteState> {
@@ -242,6 +278,8 @@ export function updateSeries(id: string, patch: Partial<Pick<Series, 'title' | '
     if (!s) return undefined;
     const idx = await getIndex();
     if (patch.title && patch.title !== s.title) {
+      s.cover = undefined; // renamed: look the cover up again under the new title
+      s.coverCheckedAt = undefined;
       const key = normalizeTitle(patch.title);
       s.title = patch.title;
       if (!s.keys.includes(key)) s.keys.unshift(key);
@@ -272,10 +310,11 @@ export interface ExportFile {
   series: Series[];
   index: Index;
   sites: Record<string, SiteState>;
+  settings?: Settings;
 }
 
 export async function exportAll(): Promise<ExportFile> {
-  return { app: 'tankobon', version: 1, exportedAt: new Date().toISOString(), series: await listSeries(), index: await getIndex(), sites: await getSites() };
+  return { app: 'tankobon', version: 1, exportedAt: new Date().toISOString(), series: await listSeries(), index: await getIndex(), sites: await getSites(), settings: await getSettings() };
 }
 
 /** Replace the library with an export file. */
@@ -283,7 +322,7 @@ export function importAll(data: ExportFile): Promise<number> {
   return serial(async () => {
     if (data?.app !== 'tankobon' || !Array.isArray(data.series)) throw new Error('Not a Tankobon export file');
     await store().clear();
-    const entries: Record<string, unknown> = { [INDEX_KEY]: data.index ?? { byKey: {}, bySlug: {} }, [SITES_KEY]: data.sites ?? {} };
+    const entries: Record<string, unknown> = { [INDEX_KEY]: data.index ?? { byKey: {}, bySlug: {} }, [SITES_KEY]: data.sites ?? {}, ...(data.settings ? { [SETTINGS_KEY]: data.settings } : {}) };
     for (const s of data.series) entries[SERIES_PREFIX + s.id] = s;
     await store().set(entries);
     return data.series.length;

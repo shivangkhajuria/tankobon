@@ -4,6 +4,7 @@ import { normalizeTitle } from '@/lib/normalize';
 import * as lib from '@/lib/library';
 import { originsFor } from '@/lib/library';
 import type { Message, TabState, TabView } from '@/lib/messages';
+import { lookupCover, RateLimited } from '@/lib/covers';
 
 const TRACKER_JS = '/content-scripts/tracker.js';
 const tabKey = (id: number) => `tab:${id}`;
@@ -44,8 +45,9 @@ function threshold(site: lib.SiteState) {
 async function save(tabId: number, d: Detection, forceSeriesId?: string) {
   const prev = await getTabState(tabId);
   if (prev?.status === 'saved' && prev.url === d.url && prev.seriesId && !forceSeriesId) return; // title-only change
-  const { series } = await lib.recordRead(d, { forceSeriesId });
+  const { series, created } = await lib.recordRead(d, { forceSeriesId });
   await setTabState(tabId, { url: d.url, status: 'saved', detection: d, seriesId: series.id });
+  if (created) void fetchCovers();
 }
 
 /** URL/title based detection for every tab (sites in "auto" mode). */
@@ -84,6 +86,39 @@ function scheduleInspect(tabId: number) {
       }
     }, 1500),
   );
+}
+
+// ---------- Cover art (opt-in) ----------
+
+const COVER_GAP_MS = 2500; // AniList allows roughly 30 requests a minute
+const COVER_RECHECK_MS = 30 * 864e5; // retry series that had no confident match after 30 days
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let coverRun: Promise<void> | undefined;
+
+/** Look up missing covers one at a time. Only series titles are sent, and only when covers are on. */
+function fetchCovers(): Promise<void> {
+  coverRun ??= (async () => {
+    try {
+      const todo = (await lib.listSeries()).filter((s) => !s.cover && (!s.coverCheckedAt || Date.now() - s.coverCheckedAt > COVER_RECHECK_MS));
+      for (const s of todo) {
+        if ((await lib.getSettings()).covers !== 'on') return; // turned off mid-way
+        try {
+          await lib.setCover(s.id, await lookupCover(s.title));
+        } catch (e) {
+          if (e instanceof RateLimited) {
+            await sleep(Math.min(e.retryAfterMs, 60_000));
+            continue;
+          }
+          console.warn('[tankobon] cover lookup failed; will retry later', e);
+          return; // offline or AniList down: try again on the next trigger
+        }
+        await sleep(COVER_GAP_MS);
+      }
+    } finally {
+      coverRun = undefined;
+    }
+  })();
+  return coverRun;
 }
 
 async function registerTracker(domain: string) {
@@ -186,8 +221,19 @@ async function handle(msg: Message, sender: Browser.runtime.MessageSender): Prom
       }
       return save(tabId, d);
     }
-    case 'updateSeries':
-      return lib.updateSeries(msg.id, msg.patch);
+    case 'updateSeries': {
+      const s = await lib.updateSeries(msg.id, msg.patch);
+      if (msg.patch.title) void fetchCovers();
+      return s;
+    }
+    case 'setSettings': {
+      const next = await lib.setSettings(msg.patch);
+      if (next.covers === 'on') void fetchCovers();
+      return next;
+    }
+    case 'fetchCovers':
+      if ((await lib.getSettings()).covers === 'on') void fetchCovers();
+      return true;
     case 'deleteSeries':
       return lib.deleteSeries(msg.id);
     case 'export':

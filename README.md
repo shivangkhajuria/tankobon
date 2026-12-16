@@ -8,6 +8,7 @@ Browser extension that remembers which manga / manhwa / manhua / webtoon chapter
 - **Matching:** same site + same URL slug → same series; then exact normalized title; then fuzzy title (trigram ≥ 0.88, so "Solo Leveling" and "Solo Leveling: Ragnarok" stay separate). **Fix** in the popup corrects a detection and teaches that site's slug.
 - **Library:** last chapter, every site you read it on (with continue links), status, rename/delete, JSON export/import.
 - **New tab dashboard** (like Toby / Momentum): clock and greeting, "Continue reading" shelf of volume covers, a drag-and-drop board (Reading / Plan to read / Completed / Dropped), your reading sites, and `/` to search. Site icons come from Chrome's local favicon cache, so nothing is fetched from the network.
+- **Real covers (opt-in):** if you choose "Show covers" on the new tab page, Tankobon looks up each series title on [AniList](https://anilist.co) (one request every 2.5 s) and shows its cover art. Only titles are sent; covers load from AniList's servers. Series without a confident match keep the drawn cover. Turn it off from the new tab footer.
 
 ## Develop
 ```bash
@@ -30,3 +31,4 @@ Firefox (desktop and Android): `npm run build:firefox` → `.output/firefox-mv3`
 - `entrypoints/popup/`: popup and full-page library (`popup.html?full=1`)
 - `entrypoints/newtab/`: new tab dashboard
 - `lib/ui.ts`: shared DOM helpers for the popup and new tab
+- `lib/covers.ts`: AniList cover lookup and title matching

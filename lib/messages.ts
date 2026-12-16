@@ -1,5 +1,5 @@
 import type { Detection, DomHints, PageInfo } from './detect';
-import type { ExportFile, Series, SiteMode, SiteState, Status } from './library';
+import type { ExportFile, Series, Settings, SiteMode, SiteState, Status } from './library';
 
 export type TabStatus = 'saved' | 'ask' | 'none' | 'off' | 'watching';
 
@@ -19,6 +19,8 @@ export type Message =
   | { type: 'deleteSeries'; id: string }
   | { type: 'export' }
   | { type: 'import'; data: ExportFile }
+  | { type: 'setSettings'; patch: Partial<Settings> }
+  | { type: 'fetchCovers' }
   // from the page tracker content script
   | { type: 'pageSeen' | 'pageRead'; page: PageInfo; hints: DomHints };
 

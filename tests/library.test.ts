@@ -58,3 +58,27 @@ describe('library', () => {
     expect((await listSeries())[0]!.title).toBe('Eleceed');
   });
 });
+
+describe('covers', () => {
+  beforeEach(() => fakeBrowser.reset());
+
+  it('stores a cover, keeps it through export/import, and clears it on rename', async () => {
+    const { recordRead, setCover, getSeries, updateSeries, exportAll, importAll, setSettings, getSettings } = await import('@/lib/library');
+    expect((await getSettings()).covers).toBe('ask');
+    const { series } = await recordRead({ seriesTitle: 'Cover Test', seriesKey: 'cover test', chapter: 1, chapterLabel: 'Chapter 1', domain: 'a.test', url: 'https://a.test/c/1', score: 6 });
+    await setCover(series.id, { url: 'https://img.example/1.png', source: 'anilist', sourceId: 1 });
+    await setSettings({ covers: 'on' });
+    expect((await getSeries(series.id))?.cover?.sourceId).toBe(1);
+
+    const backup = await exportAll();
+    await setSettings({ covers: 'off' });
+    await importAll(backup);
+    expect((await getSettings()).covers).toBe('on');
+    expect((await getSeries(series.id))?.cover?.url).toBe('https://img.example/1.png');
+
+    await updateSeries(series.id, { title: 'Renamed Cover Test' });
+    const renamed = await getSeries(series.id);
+    expect(renamed?.cover).toBeUndefined();
+    expect(renamed?.coverCheckedAt).toBeUndefined();
+  });
+});

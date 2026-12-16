@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import { listSeries, type Series, type Status } from '@/lib/library';
+import { getSettings, listSeries, type Series, type Settings, type Status } from '@/lib/library';
 import { $, ago, formatChapter, h, hueOf, send, siteIcon, STATUS_LABEL } from '@/lib/ui';
 
 const COLUMNS: Array<{ status: Status; color: string }> = [
@@ -12,6 +12,7 @@ const SHELF_SIZE = 12;
 
 let library: Series[] = [];
 let query = '';
+let settings: Settings = { covers: 'ask' };
 
 // ---------- Hero ----------
 
@@ -56,14 +57,28 @@ function lastSite(s: Series): string {
 
 // ---------- Continue reading ----------
 
+/** Real cover art when the user turned covers on and AniList had a confident match. */
+function coverArt(s: Series): HTMLElement | undefined {
+  if (settings.covers !== 'on' || !s.cover || !/^https:\/\//.test(s.cover.url)) return undefined;
+  const img = h('img', { class: 'cover-art', alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', src: s.cover.url }) as HTMLImageElement;
+  // If the image can't load (offline, removed), fall back to the drawn cover.
+  img.addEventListener('error', () => {
+    img.closest('.cover')?.classList.remove('has-art');
+    img.remove();
+  });
+  return img;
+}
+
 function volume(s: Series): HTMLElement {
   const domain = lastSite(s);
+  const art = coverArt(s);
   return h(
     'a',
     { class: 'volume', href: s.lastUrl, title: `Continue ${s.title} · ${s.lastLabel} on ${domain}` },
     h(
       'div',
-      { class: 'cover', style: `--h:${hueOf(s.title)}` },
+      { class: art ? 'cover has-art' : 'cover', style: `--h:${hueOf(s.title)}` },
+      art ?? '',
       h('span', { class: 'cover-title' }, s.title),
       h('span', { class: 'cover-num' }, h('small', {}, 'CH.'), h('strong', {}, formatChapter(s.lastChapter))),
       h('span', { class: 'cover-go' }, 'Continue →'),
@@ -184,9 +199,23 @@ function renderSites(items: Series[]) {
 
 // ---------- Render ----------
 
+function renderCoverControls() {
+  $('#covers-offer').hidden = !(settings.covers === 'ask' && library.length > 0);
+  const toggle = $('#covers-toggle');
+  toggle.textContent = settings.covers === 'on' ? 'Turn off real covers' : 'Show real covers';
+  toggle.hidden = settings.covers === 'ask';
+}
+
+async function setCovers(covers: Settings['covers']) {
+  settings = { ...settings, covers };
+  render();
+  await send({ type: 'setSettings', patch: { covers } });
+}
+
 function render() {
   const items = library.filter(matches);
   renderSummary();
+  renderCoverControls();
   $('#empty').hidden = library.length > 0;
   $('#no-results').hidden = !(library.length && query && items.length === 0);
   renderShelf(items);
@@ -195,7 +224,7 @@ function render() {
 }
 
 async function load() {
-  library = await listSeries();
+  [library, settings] = await Promise.all([listSeries(), getSettings()]);
   render();
 }
 
@@ -224,8 +253,18 @@ $('#manage').addEventListener('click', (e) => {
   void browser.tabs.create({ url: browser.runtime.getURL('/popup.html?full=1') });
 });
 
+$('#covers-yes').addEventListener('click', () => void setCovers('on'));
+$('#covers-no').addEventListener('click', () => void setCovers('off'));
+$('#covers-toggle').addEventListener('click', (e) => {
+  e.preventDefault();
+  void setCovers(settings.covers === 'on' ? 'off' : 'on');
+});
+
 browser.storage.onChanged.addListener((_, area) => {
-  if (area === 'local') void load();
+  if (area === 'local') void load().then(() => {
+  // Pick up series added while covers were off, or restored from a backup.
+  if (settings.covers === 'on') void send({ type: 'fetchCovers' });
+});
 });
 
 renderClock();

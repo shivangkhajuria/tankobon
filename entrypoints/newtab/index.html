@@ -37,6 +37,17 @@
         </ol>
       </section>
 
+      <section id="covers-offer" class="offer" hidden>
+        <div>
+          <h2>Show real covers?</h2>
+          <p>Tankobon can fetch cover art from <b>AniList</b>, a free manga database. Only series titles are sent, never the sites or pages you read on. Covers load from AniList's servers.</p>
+        </div>
+        <div class="offer-actions">
+          <button id="covers-yes" class="btn primary" type="button">Show covers</button>
+          <button id="covers-no" class="btn" type="button">No thanks</button>
+        </div>
+      </section>
+
       <section id="continue" class="block" hidden>
         <div class="block-head">
           <h2>Continue reading</h2>
@@ -64,7 +75,7 @@
     </main>
 
     <footer class="foot muted">
-      Stored only in this browser. <a id="manage" href="#">Backup &amp; restore</a>
+      Stored only in this browser. <a id="manage" href="#">Backup &amp; restore</a> · <a href="#" id="covers-toggle" hidden></a>
     </footer>
 
     <script type="module" src="./main.ts"></script>

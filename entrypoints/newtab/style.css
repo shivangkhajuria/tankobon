@@ -196,6 +196,42 @@ main { position: relative; max-width: 1240px; margin: 0 auto; padding: 0 28px 40
   transform: translateY(4px);
   transition: opacity 0.15s ease, transform 0.15s ease;
 }
+/* Real cover art: the artwork already shows the title, so only the chapter number stays on top. */
+.cover-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cover.has-art::after { mask-image: none; background: linear-gradient(transparent 55%, rgba(0, 0, 0, 0.72)); }
+.cover.has-art .cover-title { display: none; }
+.cover.has-art .cover-num { text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6); }
+
+.offer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin: 0 0 28px;
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.offer h2 { margin: 0 0 4px; font-size: 15px; }
+.offer p { margin: 0; color: var(--muted); font-size: 13px; max-width: 62ch; }
+.offer-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.btn {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 560px) { .offer { flex-direction: column; align-items: flex-start; } }
+
 .volume:hover .cover, .volume:focus-visible .cover { transform: translateY(-5px) rotate(-0.6deg); box-shadow: 0 16px 34px -14px rgba(0, 0, 0, 0.55); }
 .volume:hover .cover-go, .volume:focus-visible .cover-go { opacity: 1; transform: none; }
 .volume:focus-visible .cover { outline: 3px solid var(--accent); outline-offset: 3px; }
