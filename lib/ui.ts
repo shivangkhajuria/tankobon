@@ -38,7 +38,8 @@ export function ago(ts: number): string {
   if (hr < 24) return `${hr}h ago`;
   const d = Math.round(hr / 24);
   if (d < 30) return `${d}d ago`;
-  return new Date(ts).toLocaleDateString();
+  // Short enough for one line on a card: "6 Nov", or "Nov 2025" after a year.
+  return d < 365 ? new Date(ts).toLocaleDateString([], { day: 'numeric', month: 'short' }) : new Date(ts).toLocaleDateString([], { month: 'short', year: 'numeric' });
 }
 
 /** Link to a page from the library, opened in a new tab. */

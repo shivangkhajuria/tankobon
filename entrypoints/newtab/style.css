@@ -834,7 +834,7 @@ main { position: relative; max-width: 1240px; margin: 0 auto; padding: 0 28px 40
 .rhythm a:hover { color: var(--accent); }
 .rhythm-day { flex: none; padding: 3px 8px; border-radius: 6px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; }
 
-.card-stars { position: absolute; left: 8px; top: 8px; z-index: 2; padding: 2px 7px; border-radius: 999px; background: rgba(0, 0, 0, 0.6); color: #ffd36b; font-size: 11px; font-weight: 750; backdrop-filter: blur(4px); }
+.card-stars { position: absolute; left: 8px; bottom: 8px; z-index: 2; padding: 2px 7px; border-radius: 999px; background: rgba(0, 0, 0, 0.6); color: #ffd36b; font-size: 11px; font-weight: 750; backdrop-filter: blur(4px); }
 
 .stars { display: flex; align-items: center; gap: 2px; margin-top: 12px; }
 .stars button { padding: 0 2px; border: 0; background: none; font-size: 22px; line-height: 1; color: color-mix(in srgb, var(--ink) 18%, transparent); cursor: pointer; transition: color 0.1s ease, transform 0.1s ease; }

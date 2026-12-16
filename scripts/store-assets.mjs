@@ -20,25 +20,25 @@ let seed = 11;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
 const demo = [
-  // title, site, chapter, last read (ago), status, second site
-  ['The Ninth Moon Swordsman', 'mangadex.org', 87, 2 * H, 'reading', ['webtoons.com', 80]],
-  ['Ramen After Midnight', 'webtoons.com', 142, 5 * H, 'reading'],
-  ['Cartographer of Ashes', 'mangaplus.shueisha.co.jp', 64, 20 * H, 'reading', ['mangadex.org', 58]],
-  ['Starfall Academy', 'tapas.io', 211, 1.2 * D, 'reading'],
-  ['My Rival Is the Dungeon', 'globalcomix.com', 39, 2 * D, 'reading'],
-  ['Petals on the Ice Rink', 'webtoons.com', 96, 3 * D, 'reading'],
-  ['Ghost Line Express', 'mangadex.org', 173, 5 * D, 'reading'],
-  ['Iron Bloom', 'comikey.com', 52, 19 * D, 'reading'],
-  ['The Archivist’s Apprentice', 'mangadex.org', 12, 9 * D, 'plan'],
-  ['Quiet Hours at Café Lune', 'webtoons.com', 33, 14 * D, 'plan'],
-  ['Salt & Thunder', 'mangaplus.shueisha.co.jp', 120, 40 * D, 'completed'],
-  ['Tidebound', 'tapas.io', 88, 70 * D, 'completed'],
-  ['Clockwork Heirs', 'globalcomix.com', 21, 90 * D, 'dropped'],
+  // title, site, chapter, last read (ago), status, second site, extras
+  ['The Ninth Moon Swordsman', 'mangadex.org', 87, 2 * H, 'reading', ['webtoons.com', 80], { rating: 5, genres: ['Action', 'Fantasy', 'Drama'] }],
+  ['Ramen After Midnight', 'webtoons.com', 142, 5 * H, 'reading', null, { rating: 5, genres: ['Slice of Life', 'Comedy', 'Romance'], note: 'Season 3 starts at chapter 120. The bonus chapters are on the official app only.' }],
+  ['Cartographer of Ashes', 'mangaplus.shueisha.co.jp', 64, 20 * H, 'reading', ['mangadex.org', 58], { rating: 4, genres: ['Adventure', 'Fantasy', 'Mystery'] }],
+  ['Starfall Academy', 'tapas.io', 211, 1.2 * D, 'reading', null, { rating: 4, genres: ['Action', 'Fantasy', 'Comedy'] }],
+  ['My Rival Is the Dungeon', 'globalcomix.com', 39, 2 * D, 'reading', null, { genres: ['Comedy', 'Adventure'] }],
+  ['Petals on the Ice Rink', 'webtoons.com', 96, 7 * D, 'reading', null, { rating: 4, genres: ['Sports', 'Romance', 'Drama'], weekly: true }],
+  ['Ghost Line Express', 'mangadex.org', 173, 5 * D, 'reading', null, { rating: 3, genres: ['Mystery', 'Supernatural', 'Action'] }],
+  ['Iron Bloom', 'comikey.com', 52, 19 * D, 'reading', null, { genres: ['Sci-Fi', 'Action'] }],
+  ['The Archivist’s Apprentice', 'mangadex.org', 12, 9 * D, 'plan', null, { genres: ['Fantasy', 'Mystery'] }],
+  ['Quiet Hours at Café Lune', 'webtoons.com', 33, 14 * D, 'plan', null, { genres: ['Slice of Life', 'Romance'] }],
+  ['Salt & Thunder', 'mangaplus.shueisha.co.jp', 120, 40 * D, 'completed', null, { rating: 5, genres: ['Adventure', 'Drama'] }],
+  ['Tidebound', 'tapas.io', 88, 70 * D, 'completed', null, { rating: 4, genres: ['Adventure', 'Fantasy'] }],
+  ['Clockwork Heirs', 'globalcomix.com', 21, 90 * D, 'dropped', null, { rating: 2, genres: ['Sci-Fi', 'Drama'] }],
 ];
 
 function library() {
   const entries = {};
-  for (const [title, domain, ch, age, status, also] of demo) {
+  for (const [title, domain, ch, age, status, also, extra = {}] of demo) {
     const id = crypto.randomUUID();
     const at = now - age;
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -48,7 +48,13 @@ function library() {
     let c = ch;
     let left = 1 + Math.floor(rnd() * 4);
     const count = status === 'reading' ? 30 + Math.floor(rnd() * 40) : 14;
-    for (let i = 0; i < count && c > 0; i++, c--) {
+    if (extra.weekly) {
+      // Read on today's weekday every week (the "usually read today" reminder).
+      const last = new Date(at);
+      last.setHours(20, 30, 0, 0);
+      for (let w = 0; w < 10; w++) for (let k = 0; k < 2 && c > 0; k++, c--) reads.push({ chapter: c, label: `Chapter ${c}`, domain, url: url(c), at: last.getTime() - w * 7 * D - k * 12 * 60e3 });
+    }
+    for (let i = 0; !extra.weekly && i < count && c > 0; i++, c--) {
       const onAlso = also && rnd() < 0.25;
       reads.push({ chapter: c, label: `Chapter ${c}`, domain: onAlso ? also[0] : domain, url: onAlso ? `https://${also[0]}/title/${slug}/chapter-${c}` : url(c), at: t });
       if (--left > 0) t -= (6 + rnd() * 14) * 60e3;
@@ -65,9 +71,14 @@ function library() {
       id, title, keys: [title.toLowerCase()], status,
       lastChapter: ch, lastLabel: `Chapter ${ch}`, lastUrl: url(ch), lastReadAt: at,
       createdAt: Math.min(...reads.map((r) => r.at)), sites, reads,
+      // Genres only: covers stay drawn, so no publisher artwork appears.
+      cover: { url: '', source: 'anilist', sourceId: 0, genres: extra.genres ?? [] },
+      ...(extra.rating && { rating: extra.rating }),
+      ...(extra.note && { note: extra.note }),
+      ...(status === 'completed' && { completedAt: at }),
     };
   }
-  entries.settings = { covers: 'off' };
+  entries.settings = { covers: 'off', goal: { period: 'week', target: 20 } };
   return entries;
 }
 
@@ -94,24 +105,39 @@ const newtab = async (width, height) => {
 };
 
 await newtab(1280, 760);
-await p.evaluate(() => document.querySelectorAll('main > :not(.hero, #continue)').forEach((el) => (el.style.display = 'none')));
+await p.evaluate(() => document.querySelector('#home-split').remove());
 await p.screenshot({ path: raw('dashboard') });
 
 const shoot = async (selector, name, pad = 0) => {
   const box = await p.locator(selector).boundingBox();
   await p.screenshot({ path: raw(name), fullPage: true, clip: { x: box.x - pad, y: box.y - pad, width: box.width + 2 * pad, height: box.height + 2 * pad } });
 };
-await newtab(1280, 900);
-await shoot('#activity-wrap', 'activity', 16);
-await p.evaluate(() => { document.querySelector('#history-wrap').style.maxHeight = '760px'; document.querySelector('#history-wrap').style.overflow = 'hidden'; });
-await shoot('#split', 'history', 16);
-await shoot('#board-wrap', 'board', 16);
+const tab = async (name) => {
+  await p.click(`#tabs [data-tab="${name}"]`);
+  await p.waitForTimeout(300);
+};
 
+// Library grid, highest rated first
+await newtab(1280, 900);
+await tab('library');
+await p.selectOption('#sort', 'rating');
+await p.waitForTimeout(300);
+await p.evaluate(() => { document.querySelector('#tabs').style.visibility = 'hidden'; const g = document.querySelector('#panel-library'); g.style.maxHeight = '700px'; g.style.overflow = 'hidden'; });
+await shoot('#panel-library', 'library', 16);
+
+// Stats: tiles, goal and patterns
+await p.evaluate(() => (document.querySelector('#tabs').style.visibility = ''));
+await tab('stats');
+await p.evaluate(() => { document.querySelector('#tabs').style.position = 'static'; for (const s of ['.heat-card', '#sites-wrap']) document.querySelector(s).remove(); });
+await shoot('#panel-stats', 'stats', 16);
+
+// Series panel with rating, genres, note and next chapter
 await newtab(1280, 800);
-await p.locator('.row', { hasText: 'Ramen After Midnight' }).locator('.sub').first().click();
+await tab('library');
+await p.locator('#grid .card', { hasText: 'Ramen After Midnight' }).locator('.card-cover').click();
 await p.waitForSelector('#detail[open]');
-await p.locator('#detail .d-close').blur();
 await p.evaluate(() => document.activeElement?.blur());
+await p.mouse.move(5, 5);
 await p.waitForTimeout(300);
 await p.screenshot({ path: raw('detail') });
 
@@ -156,9 +182,9 @@ async function frame(file, { w = 1280, h = 800, title, sub, img, top = 150, widt
 }
 
 await frame('screenshot-1-dashboard.png', { title: 'Pick up where you left off, <span class="accent">on any site</span>', sub: 'Your new tab shows every series you’re reading, at the chapter you’re on.', img: 'dashboard', top: 140, width: 1040, height: 618 });
-await frame('screenshot-2-history.png', { title: 'Every chapter, with the date and time', sub: 'A history of what you read, grouped by day, with the sites you read it on.', img: 'history', top: 140, width: 1100, height: 630 });
-await frame('screenshot-3-stats.png', { title: 'Streaks, stats and a year of reading', sub: 'See how much you read, and when.', img: 'activity', top: 170, width: 1180 });
-await frame('screenshot-4-board.png', { title: 'Organise your library by dragging', sub: 'Reading, Plan to read, Completed, Dropped. Click a series for its full history.', img: 'board', top: 140, width: 1180, height: 630 });
+await frame('screenshot-2-library.png', { title: 'Your whole library at a glance', sub: 'Sort it, filter by status, site or genre, and rate what you read.', img: 'library', top: 140, width: 1100, height: 630 });
+await frame('screenshot-3-series.png', { title: 'Every chapter, with the date and time', sub: 'Ratings, private notes, every site you read it on, and a one-click next chapter.', img: 'detail', top: 140, width: 1040, height: 618 });
+await frame('screenshot-4-stats.png', { title: 'Streaks, goals and reading patterns', sub: 'Set a chapter goal and see when, where and what you read most.', img: 'stats', top: 130, width: 900 });
 await frame('screenshot-5-popup.png', { title: 'Your library, one click away', sub: 'Every site you read a series on, with continue links and timestamps.', img: 'popup', top: 140, width: 400, height: 620 });
 
 // Promo tiles

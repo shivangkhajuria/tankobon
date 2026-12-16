@@ -39,14 +39,15 @@ HOW IT WORKS
 • Not working well on a site? Turn on "Better detection" for just that site.
 
 A NEW TAB THAT KNOWS WHERE YOU LEFT OFF
-• Continue reading: your series as a shelf of volumes, with the chapter you're on. One click opens it on the site you last used.
-• Library board: drag series between Reading, Plan to read, Completed and Dropped.
+• Continue reading: your series as a shelf of volumes, with the chapter you're on. One click opens it, and "Next" jumps to the following chapter when its address can be worked out.
+• Library: a cover grid you can sort and filter by status, site or genre, or a board where you drag series between Reading, Plan to read, Completed and Dropped.
+• Ratings and private notes for every series.
 • History: every chapter with the date and time, grouped by day.
-• Stats: reading streak, chapters this week and month, a year-long reading heatmap, and when you usually read.
-• Gathering dust: series you haven't touched in a while.
+• Stats: reading streak, a year-long heatmap, a weekly, monthly or yearly chapter goal, your busiest days, and genre and site breakdowns.
+• Reminders for series you usually read on a certain weekday, worked out from your own history.
+• Make it yours: light, dark and ink themes, accent colours, 12/24-hour clock, your name in the greeting, and sections you can turn off.
+• Keyboard shortcuts: 1–9 open your shelf, / searches, ? lists the rest.
 • Optional real cover art and genres, from AniList.
-• Ratings, private notes, a reading goal, and the weekdays you usually read each series.
-• Press / to search everything. Light and dark themes.
 
 PRIVATE BY DESIGN
 • Your library stays in your browser. No account, no server, no analytics, no ads.
