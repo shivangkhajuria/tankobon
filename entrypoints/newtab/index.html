@@ -59,13 +59,41 @@
         </div>
       </section>
 
-      <section id="empty" class="empty" hidden>
-        <h2>Your shelf is empty</h2>
-        <ol>
-          <li>Open a chapter on any reading site: MangaDex, Webtoons, MANGA Plus, anything.</li>
-          <li>Tankobon spots the series and chapter and saves it (look for <b>✓</b> on its icon).</li>
-          <li>Come back here to pick up where you left off, on whichever site you were reading.</li>
+      <section id="empty" class="welcome" hidden aria-labelledby="welcome-title">
+        <h2 id="welcome-title">Your reading, remembered on every site</h2>
+        <p class="muted">Tankobon notices the chapters you read and keeps your place. There's nothing to set up.</p>
+        <ol class="steps">
+          <li class="step">
+            <div class="art art-page" aria-hidden="true">
+              <span class="art-bar"><i></i><i></i><i></i><b>reader.example/…/chapter-12</b></span>
+              <span class="art-panels"><i></i><i></i><i></i></span>
+            </div>
+            <b>1. Read a chapter</b>
+            <span class="muted">On MangaDex, Webtoons, MANGA Plus or any other reading site.</span>
+          </li>
+          <li class="step">
+            <div class="art art-icon" aria-hidden="true">
+              <img src="/icon/96.png" alt="" width="56" height="56" />
+              <span class="art-badge">✓</span>
+            </div>
+            <b>2. Tankobon saves it</b>
+            <span class="muted">A <b>✓</b> on its toolbar icon means the series and chapter were saved.</span>
+          </li>
+          <li class="step">
+            <div class="art art-shelf" aria-hidden="true">
+              <span class="art-vol" style="--h: 12"><small>CH.</small>12</span>
+              <span class="art-vol" style="--h: 210"><small>CH.</small>87</span>
+              <span class="art-vol" style="--h: 150"><small>CH.</small>5</span>
+            </div>
+            <b>3. Continue from here</b>
+            <span class="muted">Every new tab shows where you left off, whichever site you were on.</span>
+          </li>
         </ol>
+        <div class="welcome-actions">
+          <button id="preview-start" class="btn primary" type="button">Preview with a sample library</button>
+          <a class="btn ghost" href="https://tankobon.pages.dev/support/" target="_blank" rel="noreferrer">Help</a>
+        </div>
+        <p class="muted small">Tip: pin Tankobon to your toolbar to see the ✓.</p>
       </section>
 
       <!-- Home -->
@@ -202,11 +230,33 @@
     </main>
 
     <footer class="foot muted">
-      Stored only in this browser · <a id="manage" href="#">Backup &amp; restore</a> · <a href="https://tankobon.pages.dev/support/" target="_blank" rel="noreferrer">Help</a>
+      Stored only in this browser · <a id="manage" href="#">Backup &amp; restore</a> · <a id="open-keys" href="#">Shortcuts <kbd>?</kbd></a> · <a href="https://tankobon.pages.dev/support/" target="_blank" rel="noreferrer">Help</a>
     </footer>
+
+    <div id="preview-bar" class="preview-bar" role="status" hidden>
+      <span><b>Sample library.</b> Nothing here is saved, and links are turned off.</span>
+      <button id="preview-exit" class="btn" type="button">Exit preview</button>
+    </div>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
     <dialog id="detail" class="detail" aria-labelledby="detail-title"></dialog>
     <dialog id="settings" class="detail settings" aria-labelledby="settings-title"></dialog>
+    <dialog id="keys" class="detail keys" aria-labelledby="keys-title">
+      <button class="d-close" type="button" aria-label="Close" data-close>×</button>
+      <h2 id="keys-title">Keyboard shortcuts</h2>
+      <table class="keys-table">
+        <tr><th scope="row"><kbd>1</kbd> … <kbd>9</kbd></th><td>Continue a series on the shelf (1 = most recent)</td></tr>
+        <tr><th scope="row"><kbd>Shift</kbd> + <kbd>1</kbd> … <kbd>9</kbd></th><td>Open its next chapter, when it can be worked out</td></tr>
+        <tr><th scope="row"><kbd>g</kbd> then <kbd>h</kbd></th><td>Home</td></tr>
+        <tr><th scope="row"><kbd>g</kbd> then <kbd>l</kbd></th><td>Library</td></tr>
+        <tr><th scope="row"><kbd>g</kbd> then <kbd>r</kbd></th><td>History (recently read)</td></tr>
+        <tr><th scope="row"><kbd>g</kbd> then <kbd>s</kbd></th><td>Stats</td></tr>
+        <tr><th scope="row"><kbd>/</kbd></th><td>Search your library</td></tr>
+        <tr><th scope="row"><kbd>,</kbd></th><td>Settings</td></tr>
+        <tr><th scope="row"><kbd>?</kbd></th><td>Show this list</td></tr>
+        <tr><th scope="row"><kbd>Esc</kbd></th><td>Close a panel or clear the search</td></tr>
+      </table>
+    </dialog>
 
     <script type="module" src="./main.ts"></script>
   </body>

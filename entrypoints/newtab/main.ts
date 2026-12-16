@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import { DEFAULT_SETTINGS, getSettings, listSeries, NOTE_MAX, type HomeSection, type Series, type SeriesPatch, type Settings, type Status } from '@/lib/library';
 import { nextChapterUrl } from '@/lib/nexturl';
+import { sampleLibrary } from '@/lib/sample';
 import {
   allReads, byWeekday, dayKey, finishedIn, genreBreakdown, goalProgress, heatmap, level, longestBinge, perDay, perSite, rhythm, rhythmToday, startOfDay, streaks, timeOfDay, topSeries, weekdayOf, WEEKDAYS,
   type Entry, type GoalPeriod, type TimeOfDay,
@@ -42,6 +43,10 @@ let siteFilter = '';
 let genreFilter = '';
 let historyShown = HISTORY_PAGE;
 let detailId: string | undefined;
+/** Showing the made-up sample library (first run only); nothing is saved while it's on. */
+let preview = false;
+let sample: Series[] = [];
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const art = () => settings.covers === 'on';
 const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
 const shortDomain = (d: string) => d.replace(/^www\./, '').replace(/\.[a-z]+$/, '');
@@ -57,7 +62,40 @@ async function patchSeries(id: string, patch: SeriesPatch) {
   if (!s) return;
   Object.assign(s, patch);
   render();
-  await send({ type: 'updateSeries', id, patch });
+  if (!preview) await send({ type: 'updateSeries', id, patch });
+}
+
+// ---------- Preview, toast, navigation ----------
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+function toast(text: string) {
+  const el = $('#toast');
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (el.hidden = true), 2600);
+}
+
+/** Open a reading page in this tab (blocked in the sample preview). */
+function go(url: string) {
+  if (preview) return toast('Links are turned off in the sample preview.');
+  location.href = url;
+}
+
+function startPreview() {
+  preview = true;
+  sample = sampleLibrary();
+  library = sample;
+  setTab('home');
+  $<HTMLButtonElement>('#preview-exit').focus();
+}
+
+function exitPreview() {
+  preview = false;
+  sample = [];
+  detailId = undefined;
+  for (const d of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) d.close();
+  void load().then(() => setTab('home'));
 }
 
 // ---------- Appearance ----------
@@ -154,8 +192,13 @@ function renderBackdrop() {
 
 // ---------- Tabs ----------
 
+let enterTimer: ReturnType<typeof setTimeout> | undefined;
 function setTab(next: Tab, push = true) {
   tab = next;
+  // Play the entrance animation once per tab switch, not on every re-render.
+  document.body.classList.add('entering');
+  clearTimeout(enterTimer);
+  enterTimer = setTimeout(() => document.body.classList.remove('entering'), 900);
   for (const b of document.querySelectorAll<HTMLButtonElement>('#tabs [data-tab]')) {
     const on = b.dataset.tab === tab;
     b.setAttribute('aria-selected', String(on));
@@ -198,13 +241,13 @@ function cover(s: Series, withNumber: boolean): HTMLElement {
 
 // ---------- Home: continue reading ----------
 
-function volume(s: Series): HTMLElement {
+function volume(s: Series, i: number): HTMLElement {
   const domain = lastSite(s);
   const next = nextChapterUrl(s.lastUrl, s.lastChapter);
   return h(
     'div',
-    { class: 'volume' },
-    h('a', { class: 'cover-link', href: s.lastUrl, title: `Continue ${s.title} · ${s.lastLabel} on ${domain}` }, cover(s, true), h('span', { class: 'cover-go' }, 'Continue')),
+    { class: 'volume', style: `--i:${Math.min(i, 10)}` },
+    h('a', { class: 'cover-link', href: s.lastUrl, title: `Continue ${s.title} · ${s.lastLabel} on ${domain}` }, cover(s, true), h('span', { class: 'cover-go' }, 'Continue'), i < 9 ? h('kbd', { class: 'vol-key', title: `Shortcut: ${i + 1}` }, String(i + 1)) : null),
     next ? h('a', { class: 'next-pill', href: next, title: `Open chapter ${formatChapter(s.lastChapter + 1)} (worked out from the last chapter's address)` }, `Ch. ${formatChapter(s.lastChapter + 1)} ›`) : null,
     h(
       'div',
@@ -244,12 +287,12 @@ function sorted(items: Series[]): Series[] {
   return [...items].sort(by[settings.librarySort] ?? by.recent);
 }
 
-function card(s: Series): HTMLElement {
+function card(s: Series, i: number): HTMLElement {
   const next = nextChapterUrl(s.lastUrl, s.lastChapter);
   const domain = lastSite(s);
   return h(
     'article',
-    { class: 'card', 'data-id': s.id },
+    { class: 'card', 'data-id': s.id, style: `--i:${Math.min(i, 14)}` },
     h('button', { class: 'card-cover', type: 'button', 'aria-label': `Details for ${s.title}`, onclick: () => openDetail(s.id) }, cover(s, false), h('span', { class: `pill st-${s.status}` }, STATUS_LABEL[s.status]), s.rating ? h('span', { class: 'card-stars', title: `Rated ${s.rating} of 5` }, `★ ${s.rating}`) : null),
     h('button', { class: 'card-title link', type: 'button', title: s.title, onclick: () => openDetail(s.id) }, s.title),
     h('div', { class: 'card-sub', title: `Last read ${fmtFull(s.lastReadAt)} on ${domain}` }, siteIcon(domain), `${s.lastLabel} · ${ago(s.lastReadAt)}`),
@@ -394,8 +437,9 @@ async function setStatus(id: string, status: Status) {
   const s = library.find((x) => x.id === id);
   if (!s || s.status === status) return;
   s.status = status; // optimistic; the storage change re-renders with the saved value
+  if (status === 'completed') s.completedAt = Date.now();
   render();
-  await send({ type: 'updateSeries', id, patch: { status } });
+  if (!preview) await send({ type: 'updateSeries', id, patch: { status } });
 }
 
 // ---------- Stats ----------
@@ -732,7 +776,9 @@ function renderDetail() {
   let noteTimer: ReturnType<typeof setTimeout> | undefined;
   const saveNote = () => {
     clearTimeout(noteTimer);
-    if ((s.note ?? '') !== note.value.trim()) void send({ type: 'updateSeries', id: s.id, patch: { note: note.value } });
+    if ((s.note ?? '') === note.value.trim()) return;
+    if (preview) s.note = note.value.trim();
+    else void send({ type: 'updateSeries', id: s.id, patch: { note: note.value } });
   };
   note.addEventListener('input', () => {
     clearTimeout(noteTimer);
@@ -918,7 +964,8 @@ function render() {
   renderQuickLinks();
   renderBackdrop();
   renderGoalMini(allReads(library));
-  $('#covers-offer').hidden = !(settings.covers === 'ask' && library.length > 0 && tab === 'home');
+  $('#covers-offer').hidden = !(settings.covers === 'ask' && library.length > 0 && tab === 'home' && !preview);
+  $('#preview-bar').hidden = !preview;
   $('#empty').hidden = library.length > 0;
   $('#tabs').hidden = library.length === 0;
   $('#no-results').hidden = !(library.length && query && items.length === 0);
@@ -942,7 +989,15 @@ function render() {
 }
 
 async function load() {
-  [library, settings] = await Promise.all([listSeries(), getSettings()]);
+  const [real, saved] = await Promise.all([listSeries(), getSettings()]);
+  if (preview && real.length) {
+    // A real chapter was saved while previewing: switch to the real library.
+    preview = false;
+    sample = [];
+    toast('Your first chapter was saved. This is your own library now.');
+  }
+  library = preview ? sample : real;
+  settings = saved;
   settings = { ...settings, ...pending }; // keep changes not yet saved
   applyAppearance();
   renderClock();
@@ -962,18 +1017,83 @@ q.addEventListener('input', () => {
   if (query && tab === 'home') setTab('library');
   else render();
 });
+/** Series on the shelf, in shelf order (what keys 1–9 open). */
+const shelfSeries = () => library.filter(matches).filter((x) => x.status === 'reading').sort((a, b) => b.lastReadAt - a.lastReadAt);
+const GO_TABS: Record<string, Tab> = { h: 'home', l: 'library', r: 'history', s: 'stats' };
+let gPressedAt = 0;
+
+function openKeys() {
+  const dlg = $<HTMLDialogElement>('#keys');
+  if (!dlg.open) dlg.showModal();
+}
+
 document.addEventListener('keydown', (e) => {
-  const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement;
-  if (e.key === '/' && !typing && !document.querySelector('dialog[open]')) {
-    e.preventDefault();
-    q.focus();
-  } else if (e.key === 'Escape' && document.activeElement === q) {
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target as HTMLElement;
+  const typing = t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement || t.isContentEditable;
+  const dialogOpen = !!document.querySelector('dialog[open]');
+  if (e.key === 'Escape' && document.activeElement === q) {
     q.value = '';
     query = '';
     render();
     q.blur();
+    return;
+  }
+  if (typing || dialogOpen || library.length === 0) return;
+
+  if (gPressedAt && Date.now() - gPressedAt < 1500) {
+    gPressedAt = 0;
+    const next = GO_TABS[e.key.toLowerCase()];
+    if (next) {
+      e.preventDefault();
+      setTab(next);
+    }
+    return;
+  }
+  if (e.key === 'g') {
+    gPressedAt = Date.now();
+    return;
+  }
+  const digit = /^Digit([1-9])$/.exec(e.code);
+  if (digit) {
+    const s = shelfSeries()[Number(digit[1]) - 1];
+    if (!s) return;
+    e.preventDefault();
+    const next = e.shiftKey ? nextChapterUrl(s.lastUrl, s.lastChapter) : undefined;
+    if (e.shiftKey && !next) return toast(`Can't work out the next chapter of ${s.title} from its address.`);
+    go(next ?? s.lastUrl);
+  } else if (e.key === '/') {
+    e.preventDefault();
+    q.focus();
+  } else if (e.key === '?') {
+    e.preventDefault();
+    openKeys();
+  } else if (e.key === ',') {
+    e.preventDefault();
+    $<HTMLButtonElement>('#open-settings').click();
   }
 });
+
+// Preview links point at made-up .example sites: keep them from navigating.
+document.addEventListener(
+  'click',
+  (e) => {
+    if (!preview) return;
+    const a = (e.target as Element).closest<HTMLAnchorElement>('a[href]');
+    if (a && /^https?:/.test(a.href) && new URL(a.href).hostname.endsWith('.example')) {
+      e.preventDefault();
+      toast('Links are turned off in the sample preview.');
+    }
+  },
+  true,
+);
+$('#preview-start').addEventListener('click', startPreview);
+$('#preview-exit').addEventListener('click', exitPreview);
+$('#open-keys').addEventListener('click', (e) => {
+  e.preventDefault();
+  openKeys();
+});
+$('#keys [data-close]').addEventListener('click', () => $<HTMLDialogElement>('#keys').close());
 
 // Tabs: click, arrow keys, and #hash links
 $('#tabs').addEventListener('click', (e) => {
@@ -1008,8 +1128,8 @@ $<HTMLSelectElement>('#site-filter').addEventListener('change', (e) => {
 const shelf = $('#shelf');
 shelf.addEventListener('scroll', updateShelfArrows, { passive: true });
 window.addEventListener('resize', updateShelfArrows);
-$('.shelf-arrow.prev').addEventListener('click', () => shelf.scrollBy({ left: -shelf.clientWidth * 0.8, behavior: 'smooth' }));
-$('.shelf-arrow.next').addEventListener('click', () => shelf.scrollBy({ left: shelf.clientWidth * 0.8, behavior: 'smooth' }));
+$('.shelf-arrow.prev').addEventListener('click', () => shelf.scrollBy({ left: -shelf.clientWidth * 0.8, behavior: reducedMotion() ? 'auto' : 'smooth' }));
+$('.shelf-arrow.next').addEventListener('click', () => shelf.scrollBy({ left: shelf.clientWidth * 0.8, behavior: reducedMotion() ? 'auto' : 'smooth' }));
 
 $('#manage').addEventListener('click', openManage);
 $('#history-more').addEventListener('click', () => {
@@ -1018,7 +1138,7 @@ $('#history-more').addEventListener('click', () => {
 });
 
 // Dialogs: close on backdrop click
-for (const id of ['#detail', '#settings']) {
+for (const id of ['#detail', '#settings', '#keys']) {
   $<HTMLDialogElement>(id).addEventListener('click', (e) => {
     if (e.target === e.currentTarget) (e.currentTarget as HTMLDialogElement).close();
   });

@@ -58,6 +58,24 @@ const library = () => sw.evaluate(async () => {
   return Object.entries(all).filter(([k]) => k.startsWith('s:')).map(([, v]) => v);
 });
 
+// ---------- First run: welcome screen and sample preview ----------
+{
+  const fr = await ctx.newPage();
+  await fr.goto(`chrome-extension://${extId}/newtab.html`);
+  await fr.waitForSelector('#empty:not([hidden])');
+  check((await fr.locator('.welcome .step').count()) === 3 && (await fr.locator('#tabs').isHidden()), 'first run shows the how-it-works guide');
+  await fr.click('#preview-start');
+  await fr.waitForSelector('.volume');
+  check((await fr.locator('.volume').count()) > 3 && (await fr.locator('#preview-bar').isVisible()), 'sample preview fills the dashboard');
+  await fr.locator('.volume a.cover-link').first().click();
+  await wait(200);
+  check(fr.url().includes('newtab.html') && (await fr.locator('#toast').isVisible()), 'preview links stay put and explain why');
+  await fr.locator('#preview-start, #preview-exit').last().click();
+  await wait(400);
+  check((await fr.locator('#empty').isVisible()) && (await library()).length === 0, 'leaving the preview saves nothing');
+  await fr.close();
+}
+
 const p1 = await visit('localhost', '/manga/solo-leveling/chapter-120/', '✓');
 check((await badge(p1.url())) === '✓', 'chapter page on site A is saved automatically (badge ✓)');
 
@@ -180,6 +198,19 @@ check((await nt.evaluate(() => document.documentElement.dataset.theme)) === 'dar
 await nt.keyboard.press('Escape');
 await nt.locator('#tabs [data-tab="home"]').click();
 await nt.screenshot({ path: path.join(outDir, 'newtab.png') });
+
+// ---------- Keyboard shortcuts ----------
+await nt.locator('body').click({ position: { x: 5, y: 5 } });
+await nt.keyboard.press('g');
+await nt.keyboard.press('r');
+await wait(200);
+check(nt.url().endsWith('#history') && (await nt.locator('#history').isVisible()), 'g then r opens History');
+await nt.keyboard.press('Shift+Slash');
+check(await nt.locator('#keys').evaluate((d) => d.open), '? shows the shortcut list');
+await nt.keyboard.press('Escape');
+const firstShelf = (await library()).filter((s) => s.status === 'reading').sort((a, b) => b.lastReadAt - a.lastReadAt)[0];
+await Promise.all([nt.waitForURL((u) => u.href === firstShelf.lastUrl, { timeout: 5000 }).catch(() => {}), nt.keyboard.press('1')]);
+check(nt.url() === firstShelf.lastUrl, `1 continues the first series on the shelf (${firstShelf.title})`);
 
 await ctx.close();
 server.close();
