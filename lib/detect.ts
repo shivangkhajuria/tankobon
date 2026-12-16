@@ -37,6 +37,8 @@ const BLOCKED_HOSTS = [
   'novelupdates.com', 'chatgpt.com', 'claude.ai', 'mail.google.com',
 ];
 
+const NOVEL_PATH = /(^|\/)(novels?|light-novels?|web-novels?)(\/|$)/i;
+
 const MANGA_WORDS = /manga|manhwa|manhua|comic|toon|scan|webtoon|reader/i;
 
 /** Words that are never a series name on their own. */
@@ -149,7 +151,9 @@ function cleanSlug(seg: string): string {
 
 function seriesFromPath(url: URL): { slug: string; title: string } | undefined {
   const parts = decodeURIComponent(url.pathname).split('/').filter(Boolean);
-  const idx = parts.findIndex((p) => URL_PATH_CHAPTER.test(`/${p.toLowerCase()}`));
+  let idx = parts.findIndex((p) => URL_PATH_CHAPTER.test(`/${p.toLowerCase()}`));
+  // "/series-slug/chapter/12": the number sits in its own segment (Asura, MangaDex-style readers)
+  if (idx === -1) idx = parts.findIndex((p, i) => i + 1 < parts.length && URL_PATH_CHAPTER.test(`/${p.toLowerCase()}/${parts[i + 1]!.toLowerCase()}`));
   if (idx === -1) return undefined;
 
   const prefix = parts[idx]!.replace(/[-_.]?(?:chapters?|chap|ch|episodes?|ep)[-_.]?\d.*$/i, '');
@@ -190,8 +194,13 @@ export function detect(page: PageInfo, hints: DomHints = {}): Detection | undefi
 
   const path = seriesFromPath(url);
   const hintSeries = hints.seriesTitle ? cleanSeriesTitle(hints.seriesTitle) : undefined;
-  const seriesTitle = hintSeries || seriesFromTitle(title, domain) || path?.title;
+  let seriesTitle = hintSeries || seriesFromTitle(title, domain) || path?.title;
   if (!seriesTitle) return undefined;
+
+  // Sites like Asura host novels with the same names as their comics: keep them as separate series.
+  const novel = NOVEL_PATH.test(url.pathname) || /novel/i.test(domain);
+  if (novel && !/\bnovel\b/i.test(seriesTitle)) seriesTitle = `${seriesTitle} (Novel)`;
+  const seriesSlug = path && (novel ? `novel:${path.slug}` : path.slug);
 
   let score = 0;
   if (urlChapter !== undefined) score += 2;
@@ -210,7 +219,7 @@ export function detect(page: PageInfo, hints: DomHints = {}): Detection | undefi
     chapter,
     chapterLabel: label.replace(/\s+/g, ' '),
     domain,
-    seriesSlug: path?.slug,
+    seriesSlug,
     seriesUrl: hints.seriesUrl,
     url: page.url,
     score,

@@ -22,6 +22,18 @@ describe('detect', () => {
     expect(d!.chapter).toBe(chapter);
   });
 
+  it('learns the series slug when the chapter number has its own URL segment (Asura)', () => {
+    const d = detect({ url: 'https://asurascans.com/comics/damn-reincarnation-a2cee785/chapter/1', title: 'Damn Reincarnation Chapter 1 - Read Online | Asura Scans' })!;
+    expect(d.seriesTitle).toBe('Damn Reincarnation');
+    expect(d.seriesSlug).toBe('damn-reincarnation');
+  });
+
+  it('marks novels so they stay apart from the comic', () => {
+    const d = detect({ url: 'https://asurascans.com/novels/absolute-domination-a2cee785/chapter/3', title: 'Absolute Domination Chapter 3 | Asura Scans' })!;
+    expect(d.seriesTitle).toBe('Absolute Domination (Novel)');
+    expect(d.seriesSlug).toBe('novel:absolute-domination');
+  });
+
   it('is confident on typical scan sites', () => {
     expect(detect({ url: cases[1]![0], title: cases[1]![1] })!.score).toBeGreaterThanOrEqual(AUTO_SCORE);
   });

@@ -24,6 +24,12 @@ describe('library', () => {
     expect((await listSeries()).length).toBe(2);
   });
 
+  it('keeps a novel apart from the comic with the same name', async () => {
+    await recordRead(d('https://asurascans.com/comics/the-legendary-hero-is-an-academy-honors-student-a2cee785/chapter/10', 'The Legendary Hero is an Academy Honors Student Chapter 10 | Asura Scans'));
+    await recordRead(d('https://asurascans.com/novels/the-legendary-hero-is-an-academy-honors-student-a2cee785/chapter/50', 'The Legendary Hero is an Academy Honors Student Chapter 50 | Asura Scans'));
+    expect((await listSeries()).map((s) => s.title).sort()).toEqual(['The Legendary Hero is an Academy Honors Student', 'The Legendary Hero is an Academy Honors Student (Novel)']);
+  });
+
   it('uses the remembered site slug even when the page title changes', async () => {
     const first = await recordRead(d('https://a-scans.com/manga/nano-machine/chapter-1/', 'Nano Machine Chapter 1 - A Scans'));
     const second = await recordRead(d('https://a-scans.com/manga/nano-machine/chapter-2/', 'NANO MACHINE (Official) Chapter 2 - A Scans'));

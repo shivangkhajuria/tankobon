@@ -120,7 +120,9 @@ export async function findMatch(d: Pick<Detection, 'domain' | 'seriesSlug' | 'se
   if (exact) return { id: exact, via: 'key' };
 
   let best: { id: string; score: number } | undefined;
+  const isNovel = (k: string) => / novel$/.test(k);
   for (const [key, id] of Object.entries(idx.byKey)) {
+    if (isNovel(key) !== isNovel(d.seriesKey)) continue; // never fuzzy-merge a comic with its novel
     const score = similarity(key, d.seriesKey);
     if (score >= FUZZY_THRESHOLD && (!best || score > best.score)) best = { id, score };
   }
