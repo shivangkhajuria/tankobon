@@ -122,8 +122,18 @@ await nt.locator('#grid .card', { hasText: 'Solo Leveling' }).locator('.card-cov
 await nt.waitForSelector('#detail[open]');
 const detail = await nt.locator('#detail').innerText();
 check(detail.includes('Solo Leveling') && detail.includes('Chapter 121') && detail.includes('Chapter 120') && detail.includes('127.0.0.1') && detail.includes('Next: Chapter 122'), 'series panel shows chapter history, sites and next chapter');
+await nt.locator('#detail .stars button[aria-label="4 stars"]').click();
+await nt.locator('#detail .d-note').fill('Reread the tower arc');
+await nt.locator('#detail .d-note').blur();
+await wait(500);
+lib = await library();
+const rated = lib.find((s) => s.title === 'Solo Leveling');
+check(rated?.rating === 4 && rated?.note === 'Reread the tower arc', 'rating and note are saved from the series panel');
+check((await nt.locator('#detail .stars button.on').count()) === 4, 'series panel shows the rating');
 await nt.keyboard.press('Escape');
 check(!(await nt.locator('#detail').evaluate((d) => d.open)), 'series panel closes with Escape');
+check((await nt.locator('#grid .card', { hasText: 'Solo Leveling' }).locator('.card-stars').innerText()).includes('4'), 'grid card shows the rating');
+check(await nt.locator('#genre-filter').isHidden(), 'genre filter stays hidden until genres are known');
 
 await nt.click('[data-view="board"]');
 await wait(200);
@@ -141,8 +151,16 @@ check(/Chapters 120 → 121/.test(history), 'history groups back-to-back chapter
 
 await tabTo('stats');
 check((await nt.locator('.site').count()) === 2, 'reading sites section lists both sites');
-check((await nt.locator('.stat').count()) === 5 && (await nt.locator('.stat', { hasText: 'All time' }).innerText()).includes('3 chapters'), 'activity tiles count every chapter');
+check((await nt.locator('#stats .stat').count()) === 5 && (await nt.locator('#stats .stat', { hasText: 'All time' }).innerText()).includes('3 chapters'), 'activity tiles count every chapter');
 check((await nt.locator('.heat i.today').getAttribute('class'))?.includes('l4'), 'heatmap marks today as the busiest day');
+check((await nt.locator('#more-stats .stat', { hasText: 'Longest binge' }).innerText()).includes('2 chapters'), 'patterns show the longest binge');
+check((await nt.locator('#site-chart .bar-row').count()) === 2 && (await nt.locator('#genre-chart').innerText()).includes('Turn covers on'), 'per-site chart, and genres explain they need covers');
+await nt.locator('#goal-card input.goal-input').fill('10');
+await nt.locator('#goal-card select').selectOption('week');
+await wait(600);
+const goal = (await sw.evaluate(async () => (await chrome.storage.local.get('settings')).settings))?.goal;
+check(goal?.target === 10 && goal?.period === 'week', 'reading goal is saved');
+check((await nt.locator('#goal-card').innerText()).includes('3 of 10 chapters this week') && (await nt.locator('#goal-mini').innerText()).includes('3 / 10'), 'goal progress shows in Stats and the header');
 
 await tabTo('home');
 await nt.fill('#q', 'nano');
@@ -154,7 +172,7 @@ await nt.click('#open-settings');
 await nt.waitForSelector('#settings[open]');
 await nt.locator('#settings [role="radio"]', { hasText: 'Dark' }).click();
 await nt.locator('#settings .swatch[aria-label="Teal"]').click();
-await nt.locator('#settings input.s-input').fill('Reader');
+await nt.locator('#settings input[aria-label="Your name"]').fill('Reader');
 await wait(700);
 const saved = await sw.evaluate(async () => (await chrome.storage.local.get('settings')).settings);
 check(saved?.theme === 'dark' && saved?.accent === 'teal' && saved?.name === 'Reader', 'settings save theme, accent and name');

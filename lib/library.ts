@@ -39,7 +39,16 @@ export interface Series {
   cover?: Cover;
   /** When a cover lookup last ran, found or not, so it isn't repeated every time. */
   coverCheckedAt?: number;
+  /** Your rating, 1–5 stars. */
+  rating?: number;
+  /** A short private note. */
+  note?: string;
+  /** When the status last became Completed. */
+  completedAt?: number;
 }
+
+export type SeriesPatch = Partial<Pick<Series, 'title' | 'status' | 'rating' | 'note'>>;
+export const NOTE_MAX = 1000;
 
 export interface Index {
   /** normalized title -> series id */
@@ -63,7 +72,7 @@ const INDEX_KEY = 'index';
 const SITES_KEY = 'sites';
 const SETTINGS_KEY = 'settings';
 
-export type HomeSection = 'quickLinks' | 'shelf' | 'recent' | 'dust' | 'added';
+export type HomeSection = 'quickLinks' | 'goal' | 'rhythm' | 'shelf' | 'recent' | 'dust' | 'added';
 
 export interface Settings {
   /** Real cover art via AniList: 'ask' until the user decides. */
@@ -79,7 +88,9 @@ export interface Settings {
   backdrop: boolean;
   sections: Record<HomeSection, boolean>;
   libraryView: 'grid' | 'board';
-  librarySort: 'recent' | 'title' | 'chapters' | 'added';
+  librarySort: 'recent' | 'title' | 'chapters' | 'added' | 'rating';
+  /** Chapter target per period; 0 = no goal. */
+  goal: { period: 'week' | 'month' | 'year'; target: number };
 }
 export const DEFAULT_SETTINGS: Settings = {
   covers: 'ask',
@@ -89,9 +100,10 @@ export const DEFAULT_SETTINGS: Settings = {
   name: '',
   density: 'comfortable',
   backdrop: true,
-  sections: { quickLinks: true, shelf: true, recent: true, dust: true, added: true },
+  sections: { quickLinks: true, goal: true, rhythm: true, shelf: true, recent: true, dust: true, added: true },
   libraryView: 'grid',
   librarySort: 'recent',
+  goal: { period: 'year', target: 0 },
 };
 
 const store = () => browser.storage.local;
@@ -135,7 +147,7 @@ export async function getSite(domain: string): Promise<SiteState> {
 export async function getSettings(): Promise<Settings> {
   const { [SETTINGS_KEY]: v } = await store().get(SETTINGS_KEY);
   const saved = (v ?? {}) as Partial<Settings>;
-  return { ...DEFAULT_SETTINGS, ...saved, sections: { ...DEFAULT_SETTINGS.sections, ...saved.sections } };
+  return { ...DEFAULT_SETTINGS, ...saved, sections: { ...DEFAULT_SETTINGS.sections, ...saved.sections }, goal: { ...DEFAULT_SETTINGS.goal, ...saved.goal } };
 }
 
 export function setSettings(patch: Partial<Settings>): Promise<Settings> {
@@ -298,7 +310,7 @@ function recomputeLatest(s: Series) {
   s.lastReadAt = sorted.at(-1)?.at ?? s.lastReadAt;
 }
 
-export function updateSeries(id: string, patch: Partial<Pick<Series, 'title' | 'status'>>): Promise<Series | undefined> {
+export function updateSeries(id: string, patch: SeriesPatch, at = Date.now()): Promise<Series | undefined> {
   return serial(async () => {
     const s = await getSeries(id);
     if (!s) return undefined;
@@ -311,7 +323,20 @@ export function updateSeries(id: string, patch: Partial<Pick<Series, 'title' | '
       if (!s.keys.includes(key)) s.keys.unshift(key);
       idx.byKey[key] = s.id;
     }
-    if (patch.status) s.status = patch.status;
+    if (patch.status && patch.status !== s.status) {
+      s.status = patch.status;
+      if (patch.status === 'completed') s.completedAt = at;
+    }
+    if ('rating' in patch) {
+      const r = Math.round(Number(patch.rating));
+      if (r >= 1 && r <= 5) s.rating = r;
+      else delete s.rating; // 0 or nothing clears it
+    }
+    if ('note' in patch) {
+      const note = String(patch.note ?? '').trim().slice(0, NOTE_MAX);
+      if (note) s.note = note;
+      else delete s.note;
+    }
     await store().set({ [SERIES_PREFIX + s.id]: s, [INDEX_KEY]: idx });
     return s;
   });

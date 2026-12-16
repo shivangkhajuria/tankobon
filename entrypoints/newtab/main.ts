@@ -1,7 +1,10 @@
 import { browser } from 'wxt/browser';
-import { DEFAULT_SETTINGS, getSettings, listSeries, type HomeSection, type Series, type Settings, type Status } from '@/lib/library';
+import { DEFAULT_SETTINGS, getSettings, listSeries, NOTE_MAX, type HomeSection, type Series, type SeriesPatch, type Settings, type Status } from '@/lib/library';
 import { nextChapterUrl } from '@/lib/nexturl';
-import { allReads, dayKey, heatmap, level, perDay, startOfDay, streaks, timeOfDay, topSeries, type Entry, type TimeOfDay } from '@/lib/stats';
+import {
+  allReads, byWeekday, dayKey, finishedIn, genreBreakdown, goalProgress, heatmap, level, longestBinge, perDay, perSite, rhythm, rhythmToday, startOfDay, streaks, timeOfDay, topSeries, weekdayOf, WEEKDAYS,
+  type Entry, type GoalPeriod, type TimeOfDay,
+} from '@/lib/stats';
 import { $, ago, coverThumb, formatChapter, fmtDay, fmtFull, fmtTime, h, hueOf, send, siteIcon, STATUS_LABEL } from '@/lib/ui';
 
 const COLUMNS: Array<{ status: Status; color: string }> = [
@@ -36,11 +39,26 @@ let settings: Settings = DEFAULT_SETTINGS;
 let tab: Tab = 'home';
 let statusFilter: Status | 'all' = 'all';
 let siteFilter = '';
+let genreFilter = '';
 let historyShown = HISTORY_PAGE;
 let detailId: string | undefined;
 const art = () => settings.covers === 'on';
 const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
 const shortDomain = (d: string) => d.replace(/^www\./, '').replace(/\.[a-z]+$/, '');
+const genresOf = (s: Series) => s.cover?.genres ?? [];
+/** "A", "A and B", "A, B and C" */
+function joinNodes(nodes: Node[]): Node[] {
+  return nodes.flatMap((n, i) => (i === 0 ? [n] : [document.createTextNode(i === nodes.length - 1 ? ' and ' : ', '), n]));
+}
+
+/** Optimistic local update, then save. */
+async function patchSeries(id: string, patch: SeriesPatch) {
+  const s = library.find((x) => x.id === id);
+  if (!s) return;
+  Object.assign(s, patch);
+  render();
+  await send({ type: 'updateSeries', id, patch });
+}
 
 // ---------- Appearance ----------
 
@@ -221,6 +239,7 @@ function sorted(items: Series[]): Series[] {
     title: (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }),
     chapters: (a, b) => b.reads.length - a.reads.length || b.lastReadAt - a.lastReadAt,
     added: (a, b) => b.createdAt - a.createdAt,
+    rating: (a, b) => (b.rating ?? 0) - (a.rating ?? 0) || b.lastReadAt - a.lastReadAt,
   };
   return [...items].sort(by[settings.librarySort] ?? by.recent);
 }
@@ -231,7 +250,7 @@ function card(s: Series): HTMLElement {
   return h(
     'article',
     { class: 'card', 'data-id': s.id },
-    h('button', { class: 'card-cover', type: 'button', 'aria-label': `Details for ${s.title}`, onclick: () => openDetail(s.id) }, cover(s, false), h('span', { class: `pill st-${s.status}` }, STATUS_LABEL[s.status])),
+    h('button', { class: 'card-cover', type: 'button', 'aria-label': `Details for ${s.title}`, onclick: () => openDetail(s.id) }, cover(s, false), h('span', { class: `pill st-${s.status}` }, STATUS_LABEL[s.status]), s.rating ? h('span', { class: 'card-stars', title: `Rated ${s.rating} of 5` }, `★ ${s.rating}`) : null),
     h('button', { class: 'card-title link', type: 'button', title: s.title, onclick: () => openDetail(s.id) }, s.title),
     h('div', { class: 'card-sub', title: `Last read ${fmtFull(s.lastReadAt)} on ${domain}` }, siteIcon(domain), `${s.lastLabel} · ${ago(s.lastReadAt)}`),
     h(
@@ -245,7 +264,16 @@ function card(s: Series): HTMLElement {
 
 function renderLibrary(items: Series[]) {
   $('#library-count').textContent = library.length ? String(library.length) : '';
-  const bySite = siteFilter ? items.filter((s) => siteFilter in s.sites) : items;
+  const genres = genreList();
+  if (genreFilter && !genres.some(([g]) => g === genreFilter)) genreFilter = '';
+  const gsel = $<HTMLSelectElement>('#genre-filter');
+  gsel.hidden = genres.length === 0;
+  if (gsel.dataset.genres !== genres.map(([g, n]) => g + n).join('|')) {
+    gsel.dataset.genres = genres.map(([g, n]) => g + n).join('|');
+    gsel.replaceChildren(h('option', { value: '' }, 'All genres'), ...genres.map(([g, n]) => h('option', { value: g }, `${g} (${n})`)));
+  }
+  gsel.value = genreFilter;
+  const bySite = items.filter((s) => (!siteFilter || siteFilter in s.sites) && (!genreFilter || genresOf(s).includes(genreFilter)));
 
   // Status chips with counts
   const count = (st: Status | 'all') => (st === 'all' ? bySite.length : bySite.filter((s) => s.status === st).length);
@@ -279,6 +307,21 @@ function renderLibrary(items: Series[]) {
     const list = sorted(statusFilter === 'all' ? bySite : bySite.filter((s) => s.status === statusFilter));
     $('#grid').replaceChildren(...(list.length ? list.map(card) : [h('p', { class: 'muted grid-empty' }, library.length ? 'No series match these filters.' : 'Nothing here yet.')]));
   }
+}
+
+/** Genres in the library with series counts, most common first. */
+function genreList(): Array<[string, number]> {
+  const m = new Map<string, number>();
+  for (const s of library) for (const g of genresOf(s)) m.set(g, (m.get(g) ?? 0) + 1);
+  return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
+
+function showGenre(genre: string) {
+  genreFilter = genre;
+  statusFilter = 'all';
+  if (settings.libraryView === 'board') settings = { ...settings, libraryView: 'grid' };
+  $<HTMLDialogElement>('#detail').close();
+  setTab('library');
 }
 
 // ---------- Library: board ----------
@@ -526,7 +569,21 @@ function renderSide(items: Series[]) {
   $('#new').replaceChildren(...added.map((s) => miniItem(s, `Added ${fmtDay(s.createdAt).replace(/^(Today|Yesterday)$/, (m) => m.toLowerCase())}`, `First read ${fmtFull(s.createdAt)}`)));
 }
 
+function renderRhythm(items: Series[]) {
+  const due = settings.sections.rhythm ? rhythmToday(items).slice(0, 3) : [];
+  const el = $('#rhythm');
+  el.hidden = due.length === 0;
+  if (!due.length) return;
+  const day = WEEKDAYS[weekdayOf(Date.now())]!;
+  const links = due.map(({ series: s, weeks }) => {
+    const next = nextChapterUrl(s.lastUrl, s.lastChapter);
+    return h('a', { href: next ?? s.lastUrl, title: `${next ? `Chapter ${formatChapter(s.lastChapter + 1)}` : `Continue ${s.lastLabel}`} · read on ${day}s ${weeks} of the last 12 weeks` }, s.title);
+  });
+  el.replaceChildren(h('span', { class: 'rhythm-day' }, day.slice(0, 3)), h('p', {}, `It's ${day}. You usually read `, ...joinNodes(links), ` on ${day}s.`));
+}
+
 function renderHome(items: Series[], entries: Entry[]) {
+  renderRhythm(items);
   renderShelf(items);
   const showRecent = settings.sections.recent && entries.length > 0;
   $('#recent-wrap').hidden = !showRecent;
@@ -535,6 +592,116 @@ function renderHome(items: Series[], entries: Entry[]) {
   const sideEmpty = $('#dust-wrap').hidden && $('#new-wrap').hidden;
   $('#home-split').hidden = !showRecent && sideEmpty;
   $('#home-split').classList.toggle('single', !showRecent || sideEmpty);
+}
+
+// ---------- Reading goal ----------
+
+const periodText = (p: GoalPeriod, now = Date.now()) => (p === 'week' ? 'this week' : p === 'month' ? `in ${new Date(now).toLocaleDateString([], { month: 'long' })}` : `in ${new Date(now).getFullYear()}`);
+
+function ring(done: number, target: number, cls: string): HTMLElement {
+  const pct = target ? Math.min(100, (done / target) * 100) : 0;
+  return h('span', { class: `ring ${cls}${done >= target ? ' done' : ''}`, style: `--p:${pct.toFixed(1)}`, role: 'img', 'aria-label': `${Math.round(pct)}% of goal` }, cls === 'big' ? h('b', {}, `${Math.floor(pct)}%`) : null);
+}
+
+function goalControls(): HTMLElement {
+  const g = settings.goal;
+  const period = h('select', { 'aria-label': 'Goal period' }, ...(['week', 'month', 'year'] as GoalPeriod[]).map((v) => h('option', { value: v, selected: g.period === v }, `per ${v}`))) as HTMLSelectElement;
+  const target = h('input', { type: 'number', min: '0', max: '100000', step: '1', inputmode: 'numeric', placeholder: 'e.g. 300', value: g.target ? String(g.target) : '', 'aria-label': 'Chapter target', class: 's-input goal-input' }) as HTMLInputElement;
+  const save = () => updateSettings({ goal: { period: period.value as GoalPeriod, target: Math.max(0, Math.min(100_000, Math.round(Number(target.value) || 0))) } });
+  period.addEventListener('change', save);
+  target.addEventListener('change', save);
+  return h('span', { class: 'goal-controls' }, target, period);
+}
+
+function renderGoalMini(entries: Entry[]) {
+  const { period, target } = settings.goal;
+  const el = $('#goal-mini');
+  el.hidden = !(target > 0 && settings.sections.goal && entries.length > 0);
+  if (el.hidden) return;
+  const g = goalProgress(entries, period, target);
+  el.title = `${g.done} of ${target} chapters ${periodText(period)}`;
+  el.replaceChildren(ring(g.done, target, 'small'), h('span', {}, h('b', {}, g.done.toLocaleString()), ` / ${target.toLocaleString()} chapters ${periodText(period)}`));
+}
+
+function renderGoal(entries: Entry[]) {
+  const { period, target } = settings.goal;
+  const card = $('#goal-card');
+  $('#goal-wrap').hidden = entries.length === 0;
+  if (!target) {
+    $('#goal-range').textContent = '';
+    card.replaceChildren(h('div', { class: 'goal-text' }, h('b', {}, 'Set a reading goal'), h('p', { class: 'muted' }, 'Pick a chapter target for the week, month or year and track it here and in the header.')), goalControls());
+    return;
+  }
+  const g = goalProgress(entries, period, target);
+  const now = Date.now();
+  const daysLeft = Math.max(1, Math.ceil((g.end - now) / 864e5));
+  const left = target - g.done;
+  const diff = g.done - g.pace;
+  $('#goal-range').textContent = `${new Date(g.start).toLocaleDateString([], { day: 'numeric', month: 'short' })} – ${new Date(g.end - 1).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  card.replaceChildren(
+    ring(g.done, target, 'big'),
+    h(
+      'div',
+      { class: 'goal-text' },
+      h('b', { class: 'goal-num' }, `${g.done.toLocaleString()} of ${plural(target, 'chapter')} ${periodText(period)}`),
+      h(
+        'p',
+        { class: 'muted' },
+        left <= 0
+          ? `Goal reached${left < 0 ? `, ${plural(-left, 'chapter')} over` : ''}.`
+          : `${diff >= 0 ? `${plural(diff, 'chapter')} ahead of` : `${plural(-diff, 'chapter')} behind`} an even pace · about ${Math.ceil(left / daysLeft)} a day to finish on time`,
+      ),
+    ),
+    goalControls(),
+  );
+}
+
+// ---------- Patterns ----------
+
+function bars(target: HTMLElement, rows: Array<{ label: Node | string; value: number; title?: string }>, empty: string) {
+  const max = Math.max(1, ...rows.map((r) => r.value));
+  target.replaceChildren(
+    ...(rows.length
+      ? rows.map((r) => h('div', { class: 'bar-row', title: r.title ?? '' }, h('span', { class: 'bar-label' }, r.label), h('span', { class: 'bar-track' }, h('i', { style: `width:${((r.value / max) * 100).toFixed(1)}%` })), h('span', { class: 'bar-n' }, r.value.toLocaleString())))
+      : [h('p', { class: 'muted chart-empty' }, empty)]),
+  );
+}
+
+function renderPatterns(entries: Entry[]) {
+  $('#patterns-wrap').hidden = entries.length === 0;
+  if (!entries.length) return;
+  const year = new Date().getFullYear();
+  const binge = longestBinge(entries);
+  const week = byWeekday(entries);
+  const busiest = week.indexOf(Math.max(...week));
+  const finished = finishedIn(library, year).sort((a, b) => (b.completedAt ?? b.lastReadAt) - (a.completedAt ?? a.lastReadAt));
+  const rated = library.filter((s) => s.rating);
+  const avg = rated.length ? rated.reduce((n, s) => n + s.rating!, 0) / rated.length : 0;
+  $('#more-stats').replaceChildren(
+    tile('Longest binge', binge ? plural(binge.chapters, 'chapter') : '—', binge ? `${binge.series.title} · ${fmtDay(binge.day)}` : undefined),
+    tile('Busiest day', `${WEEKDAYS[busiest]}s`, `${Math.round((week[busiest]! / entries.length) * 100)}% of chapters`),
+    tile(`Finished in ${year}`, `${finished.length} series`, finished[0] ? `Latest: ${finished[0].title}` : 'Mark a series Completed'),
+    tile('Average rating', rated.length ? `${avg.toFixed(1)} ★` : '—', rated.length ? `${rated.length} rated series` : 'Rate series in their panel'),
+  );
+
+  const wmax = Math.max(1, ...week);
+  $('#weekday-chart').replaceChildren(
+    ...week.map((n, i) =>
+      h('div', { class: `wd${i === busiest ? ' peak' : ''}`, title: `${WEEKDAYS[i]}: ${plural(n, 'chapter')}` }, h('span', { class: 'wd-bar' }, h('i', { style: `height:${((n / wmax) * 100).toFixed(1)}%` })), h('span', { class: 'wd-label muted' }, WEEKDAYS[i]!.slice(0, 1))),
+    ),
+  );
+
+  const genres = genreBreakdown(entries).slice(0, 8);
+  bars(
+    $('#genre-chart'),
+    genres.map((g) => ({ label: h('button', { type: 'button', class: 'link', onclick: () => showGenre(g.genre) }, g.genre), value: g.chapters, title: `${g.genre}: ${plural(g.chapters, 'chapter')} across ${g.series} series` })),
+    settings.covers === 'on' ? 'Genres appear as covers are found.' : 'Genres come from AniList together with real covers. Turn covers on in Settings to see them.',
+  );
+  bars(
+    $('#site-chart'),
+    perSite(entries).slice(0, 8).map(([d, n]) => ({ label: h('span', { class: 'bar-site' }, siteIcon(d), shortDomain(d)), value: n, title: `${d}: ${plural(n, 'chapter')}` })),
+    'No chapters yet.',
+  );
 }
 
 // ---------- Series detail ----------
@@ -558,6 +725,20 @@ function renderDetail() {
   const next = nextChapterUrl(s.lastUrl, s.lastChapter);
   const select = h('select', { 'aria-label': 'Status' }, ...COLUMNS.map((c) => h('option', { value: c.status, selected: c.status === s.status }, STATUS_LABEL[c.status])));
   select.addEventListener('change', () => setStatus(s.id, select.value as Status));
+  const usual = rhythm(s);
+
+  const note = h('textarea', { class: 'd-note', rows: '2', maxlength: String(NOTE_MAX), placeholder: 'A private note: where the story is, what to remember…', 'aria-label': 'Note' }) as HTMLTextAreaElement;
+  note.value = s.note ?? '';
+  let noteTimer: ReturnType<typeof setTimeout> | undefined;
+  const saveNote = () => {
+    clearTimeout(noteTimer);
+    if ((s.note ?? '') !== note.value.trim()) void send({ type: 'updateSeries', id: s.id, patch: { note: note.value } });
+  };
+  note.addEventListener('input', () => {
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(saveNote, 700);
+  });
+  note.addEventListener('blur', saveNote);
 
   dlg.replaceChildren(
     h('button', { class: 'd-close', type: 'button', 'aria-label': 'Close', onclick: () => dlg.close() }, '×'),
@@ -576,7 +757,11 @@ function renderDetail() {
           h('div', {}, h('dt', {}, 'Chapters logged'), h('dd', {}, s.reads.length.toLocaleString())),
           h('div', {}, h('dt', {}, 'Sites'), h('dd', {}, String(sites.length))),
           h('div', {}, h('dt', {}, 'Tracking since'), h('dd', { title: fmtFull(s.createdAt) }, new Date(s.createdAt).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }))),
+          s.status === 'completed' && s.completedAt ? h('div', {}, h('dt', {}, 'Finished'), h('dd', { title: fmtFull(s.completedAt) }, new Date(s.completedAt).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }))) : null,
         ),
+        stars(s),
+        usual ? h('p', { class: 'd-rhythm' }, `You usually read this on ${WEEKDAYS[usual.weekday]}s`, h('span', { class: 'muted' }, ` · ${usual.weeks} of the last 12 weeks`)) : null,
+        genresOf(s).length ? h('div', { class: 'd-genres' }, ...genresOf(s).map((g) => h('button', { type: 'button', class: 'chip-btn small', title: `Show all ${g} series`, onclick: () => showGenre(g) }, g))) : null,
         h(
           'div',
           { class: 'd-actions' },
@@ -587,6 +772,8 @@ function renderDetail() {
         ),
       ),
     ),
+    h('h3', {}, 'Note'),
+    note,
     h('h3', {}, 'Where you read it'),
     h(
       'table',
@@ -603,6 +790,18 @@ function renderDetail() {
         h('li', {}, h('a', { href: r.url }, r.label), h('span', { class: 'muted' }, r.domain), h('time', { class: 'muted', datetime: new Date(r.at).toISOString(), title: fmtFull(r.at) }, `${fmtDay(r.at)}, ${fmtTime(r.at)}`)),
       ),
     ),
+  );
+}
+
+/** 1–5 stars; choosing the current rating again clears it. */
+function stars(s: Series): HTMLElement {
+  return h(
+    'div',
+    { class: 'stars', role: 'radiogroup', 'aria-label': 'Your rating' },
+    ...[1, 2, 3, 4, 5].map((n) =>
+      h('button', { type: 'button', role: 'radio', class: (s.rating ?? 0) >= n ? 'on' : '', 'aria-checked': String(s.rating === n), 'aria-label': `${n} star${n > 1 ? 's' : ''}`, title: s.rating === n ? 'Clear rating' : `Rate ${n} of 5`, onclick: () => patchSeries(s.id, { rating: s.rating === n ? 0 : n }) }, '★'),
+    ),
+    h('span', { class: 'stars-label muted' }, s.rating ? `${s.rating} of 5` : 'Not rated'),
   );
 }
 
@@ -646,6 +845,8 @@ function toggle(label: string, checked: boolean, onChange: (on: boolean) => void
 
 const SECTION_LABEL: Record<HomeSection, string> = {
   quickLinks: 'Quick links to your sites',
+  goal: 'Reading goal in the header',
+  rhythm: 'Usual-day reminders',
   shelf: 'Continue reading',
   recent: 'Recently read',
   dust: 'Gathering dust',
@@ -682,6 +883,9 @@ function renderSettings() {
     segmented('Clock', 'clock', [['auto', 'Auto'], ['12', '12-hour'], ['24', '24-hour'], ['off', 'Off']], settings.clock, (clock) => { updateSettings({ clock }); renderSettings(); }),
     toggle('Cover backdrop', settings.backdrop, (backdrop) => updateSettings({ backdrop }), settings.covers === 'on' ? 'Blurred cover of your latest series' : 'Needs real covers turned on'),
 
+    h('h3', {}, 'Reading goal'),
+    h('div', { class: 's-row' }, h('span', { class: 's-label' }, 'Chapters', h('small', {}, 'Leave empty for no goal')), goalControls()),
+
     h('h3', {}, 'Home'),
     ...(Object.keys(SECTION_LABEL) as HomeSection[]).map((key) => toggle(SECTION_LABEL[key], settings.sections[key], (on) => updateSettings({ sections: { ...settings.sections, [key]: on } }))),
 
@@ -713,6 +917,7 @@ function render() {
   renderSummary();
   renderQuickLinks();
   renderBackdrop();
+  renderGoalMini(allReads(library));
   $('#covers-offer').hidden = !(settings.covers === 'ask' && library.length > 0 && tab === 'home');
   $('#empty').hidden = library.length > 0;
   $('#tabs').hidden = library.length === 0;
@@ -725,11 +930,15 @@ function render() {
     $('#history-more').hidden = !renderHistoryInto($('#history'), entries, historyShown);
   }
   if (tab === 'stats') {
-    renderActivity(query ? allReads(library) : entries);
+    const everything = query ? allReads(library) : entries;
+    renderActivity(everything);
+    renderGoal(everything);
+    renderPatterns(everything);
     renderSites(items);
   }
   $('#library-count').textContent = library.length ? String(library.length) : '';
-  if (detailId && $<HTMLDialogElement>('#detail').open) renderDetail();
+  const typingNote = document.activeElement?.classList.contains('d-note');
+  if (detailId && $<HTMLDialogElement>('#detail').open && !typingNote) renderDetail();
 }
 
 async function load() {
@@ -786,6 +995,10 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('[data-view]')) {
   b.addEventListener('click', () => updateSettings({ libraryView: b.dataset.view as Settings['libraryView'] }));
 }
 $<HTMLSelectElement>('#sort').addEventListener('change', (e) => updateSettings({ librarySort: (e.target as HTMLSelectElement).value as Settings['librarySort'] }));
+$<HTMLSelectElement>('#genre-filter').addEventListener('change', (e) => {
+  genreFilter = (e.target as HTMLSelectElement).value;
+  render();
+});
 $<HTMLSelectElement>('#site-filter').addEventListener('change', (e) => {
   siteFilter = (e.target as HTMLSelectElement).value;
   render();

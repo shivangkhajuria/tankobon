@@ -29,7 +29,7 @@
 
       <p class="summary">
         <b>In short:</b> Tankobon keeps your reading library only in your own browser. There is no Tankobon server, no account, no analytics and no ads.
-        Nothing is sold or shared. The only thing that ever leaves your browser is the <b>title</b> of a series, sent to AniList to look up its cover art,
+        Nothing is sold or shared. The only thing that ever leaves your browser is the <b>title</b> of a series, sent to AniList to look up its cover art and genres,
         and only if you turn real covers on.
       </p>
 
@@ -51,9 +51,10 @@
       <table>
         <tr><th>Data</th><th>Why</th></tr>
         <tr><td>Series titles, chapter numbers, chapter page addresses, the website they were on, and the time you read them</td><td>Your library, history, stats and "continue reading" links</td></tr>
-        <tr><td>Each series' reading status (Reading, Plan to read, Completed, Dropped)</td><td>Organising your library</td></tr>
+        <tr><td>Each series' reading status (Reading, Plan to read, Completed, Dropped), and any rating or note you add</td><td>Organising your library</td></tr>
+        <tr><td>Dashboard preferences, such as theme, your name for the greeting and a reading goal</td><td>Showing the new tab page the way you set it up</td></tr>
         <tr><td>Per-site settings (automatic, Better detection, paused)</td><td>Remembering your choices</td></tr>
-        <tr><td>Your cover-art choice, and the cover image address found for each series</td><td>Showing covers without looking them up again</td></tr>
+        <tr><td>Your cover-art choice, and the cover image address and genres found for each series</td><td>Showing covers and genre stats without looking them up again</td></tr>
         <tr><td>Temporary state for open tabs</td><td>The icon badge; cleared when the browser closes</td></tr>
       </table>
       <p>
@@ -64,7 +65,7 @@
       <h2>What Tankobon sends, and to whom</h2>
       <p>Nothing, unless you choose <b>Show covers</b> on the new tab page. Then:</p>
       <ul>
-        <li>For each series in your library, its <b>title only</b> is sent to <a href="https://anilist.co">AniList</a> (<code>graphql.anilist.co</code>) to find its cover art. The sites and pages you read on, chapter numbers and your history are never sent. No cookies are sent with the request.</li>
+        <li>For each series in your library, its <b>title only</b> is sent to <a href="https://anilist.co">AniList</a> (<code>graphql.anilist.co</code>) to find its cover art and genres. The sites and pages you read on, chapter numbers and your history are never sent. No cookies are sent with the request.</li>
         <li>Cover images are then loaded from AniList's image servers.</li>
         <li>Like any website, AniList receives your IP address with these requests. Its own <a href="https://anilist.co/terms">terms and privacy policy</a> apply.</li>
       </ul>

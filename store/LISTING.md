@@ -44,7 +44,8 @@ A NEW TAB THAT KNOWS WHERE YOU LEFT OFF
 • History: every chapter with the date and time, grouped by day.
 • Stats: reading streak, chapters this week and month, a year-long reading heatmap, and when you usually read.
 • Gathering dust: series you haven't touched in a while.
-• Optional real cover art, from AniList.
+• Optional real cover art and genres, from AniList.
+• Ratings, private notes, a reading goal, and the weekdays you usually read each series.
 • Press / to search everything. Light and dark themes.
 
 PRIVATE BY DESIGN

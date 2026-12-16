@@ -95,15 +95,20 @@ const COVER_RECHECK_MS = 30 * 864e5; // retry series that had no confident match
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let coverRun: Promise<void> | undefined;
 
-/** Look up missing covers one at a time. Only series titles are sent, and only when covers are on. */
+/** Needs a lookup: no cover yet (rechecked monthly), or a cover saved before genres were fetched. */
+const needsLookup = (s: lib.Series) => (s.cover ? !s.cover.genres : !s.coverCheckedAt || Date.now() - s.coverCheckedAt > COVER_RECHECK_MS);
+
+/** Look up missing covers (and genres) one at a time. Only series titles are sent, and only when covers are on. */
 function fetchCovers(): Promise<void> {
   coverRun ??= (async () => {
     try {
-      const todo = (await lib.listSeries()).filter((s) => !s.cover && (!s.coverCheckedAt || Date.now() - s.coverCheckedAt > COVER_RECHECK_MS));
+      const todo = (await lib.listSeries()).filter(needsLookup);
       for (const s of todo) {
         if ((await lib.getSettings()).covers !== 'on') return; // turned off mid-way
         try {
-          await lib.setCover(s.id, await lookupCover(s.title));
+          const found = await lookupCover(s.title);
+          // Backfilling genres: keep the cover already found even if this search comes back empty.
+          await lib.setCover(s.id, found ?? (s.cover ? { ...s.cover, genres: [] } : undefined));
         } catch (e) {
           if (e instanceof RateLimited) {
             await sleep(Math.min(e.retryAfterMs, 60_000));

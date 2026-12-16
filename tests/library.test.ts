@@ -82,3 +82,31 @@ describe('covers', () => {
     expect(renamed?.coverCheckedAt).toBeUndefined();
   });
 });
+
+describe('ratings and notes', () => {
+  beforeEach(() => fakeBrowser.reset());
+
+  it('saves a rating, a note and when a series was completed', async () => {
+    const { recordRead, getSeries, updateSeries, getSettings } = await import('@/lib/library');
+    const { series } = await recordRead({ seriesTitle: 'Rated', seriesKey: 'rated', chapter: 1, chapterLabel: 'Chapter 1', domain: 'a.test', url: 'https://a.test/c/1', score: 6 });
+    await updateSeries(series.id, { rating: 4, note: '  Great art  ' });
+    expect(await getSeries(series.id)).toMatchObject({ rating: 4, note: 'Great art' });
+
+    await updateSeries(series.id, { rating: 9 });
+    expect((await getSeries(series.id))?.rating).toBeUndefined();
+    await updateSeries(series.id, { rating: 3, note: '' });
+    const s = await getSeries(series.id);
+    expect(s?.rating).toBe(3);
+    expect(s?.note).toBeUndefined();
+
+    await updateSeries(series.id, { note: 'x'.repeat(5000) });
+    expect((await getSeries(series.id))?.note?.length).toBe(1000);
+
+    await updateSeries(series.id, { status: 'completed' }, 1234);
+    expect((await getSeries(series.id))?.completedAt).toBe(1234);
+    await updateSeries(series.id, { status: 'completed' }, 9999);
+    expect((await getSeries(series.id))?.completedAt).toBe(1234); // unchanged when already completed
+
+    expect((await getSettings()).goal).toEqual({ period: 'year', target: 0 });
+  });
+});

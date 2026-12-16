@@ -34,6 +34,7 @@
             <div>
               <h1 id="greeting"></h1>
               <p id="summary" class="summary"></p>
+              <a id="goal-mini" class="goal-mini" href="#stats" hidden></a>
             </div>
           </div>
           <nav id="quick" class="quick" aria-label="Your reading sites"></nav>
@@ -69,6 +70,7 @@
 
       <!-- Home -->
       <div class="panel" id="panel-home" data-panel="home" role="tabpanel">
+        <section id="rhythm" class="rhythm first" aria-label="Usually read today" hidden></section>
         <section id="continue" class="block" hidden>
           <div class="block-head">
             <h2>Continue reading</h2>
@@ -120,12 +122,14 @@
           </div>
           <div id="status-filter" class="chips" role="group" aria-label="Status"></div>
           <div class="toolbar-end">
+            <select id="genre-filter" aria-label="Genre" hidden></select>
             <select id="site-filter" aria-label="Site"></select>
             <select id="sort" aria-label="Sort">
               <option value="recent">Last read</option>
               <option value="title">Title A–Z</option>
               <option value="chapters">Most chapters</option>
               <option value="added">Recently added</option>
+              <option value="rating">Highest rated</option>
             </select>
           </div>
         </div>
@@ -157,6 +161,33 @@
           <div class="heat-card">
             <div id="heat" class="heat" role="img"></div>
             <div class="heat-legend muted">Less <i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> More</div>
+          </div>
+        </section>
+        <section id="goal-wrap" class="block">
+          <div class="block-head">
+            <h2>Reading goal</h2>
+            <span id="goal-range" class="muted"></span>
+          </div>
+          <div id="goal-card" class="goal-card"></div>
+        </section>
+        <section id="patterns-wrap" class="block">
+          <div class="block-head">
+            <h2>Patterns</h2>
+          </div>
+          <div id="more-stats" class="stats four"></div>
+          <div class="charts">
+            <div class="chart-card">
+              <h3>Busiest days</h3>
+              <div id="weekday-chart" class="weekday-chart"></div>
+            </div>
+            <div class="chart-card">
+              <h3>Genres</h3>
+              <div id="genre-chart" class="bars"></div>
+            </div>
+            <div class="chart-card">
+              <h3>Chapters per site</h3>
+              <div id="site-chart" class="bars"></div>
+            </div>
           </div>
         </section>
         <section id="sites-wrap" class="block">

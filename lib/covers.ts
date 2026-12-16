@@ -7,6 +7,8 @@ export interface Cover {
   source: 'anilist';
   sourceId: number;
   sourceUrl?: string;
+  /** AniList genres, fetched in the same request (e.g. "Action", "Fantasy"). */
+  genres?: string[];
 }
 
 export interface AniListMedia {
@@ -16,13 +18,14 @@ export interface AniListMedia {
   synonyms: string[] | null;
   coverImage: { large: string | null; extraLarge: string | null; color: string | null } | null;
   siteUrl: string | null;
+  genres?: string[] | null;
 }
 
 const ENDPOINT = 'https://graphql.anilist.co';
 const QUERY = `query ($search: String) {
   Page(perPage: 6) {
     media(search: $search, type: MANGA, sort: SEARCH_MATCH, isAdult: false) {
-      id format synonyms siteUrl
+      id format synonyms siteUrl genres
       title { romaji english native }
       coverImage { large extraLarge color }
     }
@@ -64,6 +67,7 @@ export function pickCover(title: string, results: AniListMedia[]): Cover | undef
     source: 'anilist',
     sourceId: best.m.id,
     sourceUrl: best.m.siteUrl ?? undefined,
+    genres: (best.m.genres ?? []).filter((g) => typeof g === 'string').slice(0, 8),
   };
 }
 

@@ -1,5 +1,5 @@
 import type { Detection, DomHints, PageInfo } from './detect';
-import type { ExportFile, Series, Settings, SiteMode, SiteState, Status } from './library';
+import type { ExportFile, Series, SeriesPatch, Settings, SiteMode, SiteState, Status } from './library';
 
 export type TabStatus = 'saved' | 'ask' | 'none' | 'off' | 'watching';
 
@@ -15,7 +15,7 @@ export type Message =
   | { type: 'confirm'; tabId: number }
   | { type: 'fix'; tabId: number; seriesTitle: string; chapter: number; seriesId?: string }
   | { type: 'setMode'; domain: string; mode: SiteMode; tabId?: number }
-  | { type: 'updateSeries'; id: string; patch: Partial<Pick<Series, 'title' | 'status'>> }
+  | { type: 'updateSeries'; id: string; patch: SeriesPatch }
   | { type: 'deleteSeries'; id: string }
   | { type: 'export' }
   | { type: 'import'; data: ExportFile }

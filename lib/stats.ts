@@ -99,3 +99,102 @@ export function level(count: number, max: number): 0 | 1 | 2 | 3 | 4 {
   if (count <= 0 || max <= 0) return 0;
   return Math.min(4, Math.max(1, Math.ceil((count / max) * 4))) as 1 | 2 | 3 | 4;
 }
+
+// ---------- Group 2: rhythm, goal, breakdowns ----------
+
+/** Monday-first weekday index (Monday = 0 … Sunday = 6). */
+export const weekdayOf = (ts: number) => (new Date(ts).getDay() + 6) % 7;
+export const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
+
+/**
+ * The weekday a series is usually read on, from your own history: at least 3 different weeks
+ * on that day, and at least half of the series' reading days in the last 12 weeks.
+ */
+export function rhythm(series: Series, now = Date.now()): { weekday: number; weeks: number } | undefined {
+  const since = startOfDay(now) - 84 * DAY;
+  const days = new Set(series.reads.filter((r) => r.at >= since).map((r) => dayKey(r.at)));
+  if (days.size < 3) return undefined;
+  const byWeekday = Array.from({ length: 7 }, () => 0);
+  for (const k of days) byWeekday[weekdayOf(new Date(`${k}T12:00:00`).getTime())]!++;
+  const best = byWeekday.indexOf(Math.max(...byWeekday));
+  const weeks = byWeekday[best]!;
+  return weeks >= 3 && weeks / days.size >= 0.5 ? { weekday: best, weeks } : undefined;
+}
+
+/** Series you usually read on today's weekday and haven't read yet today. */
+export function rhythmToday(library: Series[], now = Date.now()): Array<{ series: Series; weeks: number }> {
+  const today = weekdayOf(now);
+  const todayKey = dayKey(now);
+  return library
+    .filter((s) => s.status === 'reading' && dayKey(s.lastReadAt) !== todayKey)
+    .map((series) => ({ series, r: rhythm(series, now) }))
+    .filter((x) => x.r?.weekday === today)
+    .map((x) => ({ series: x.series, weeks: x.r!.weeks }))
+    .sort((a, b) => b.weeks - a.weeks);
+}
+
+export type GoalPeriod = 'week' | 'month' | 'year';
+
+/** Start and end of the current goal period (local time). */
+export function periodBounds(period: GoalPeriod, now = Date.now()): { start: number; end: number } {
+  const d = new Date(startOfDay(now));
+  if (period === 'week') {
+    const start = d.getTime() - weekdayOf(now) * DAY;
+    return { start, end: new Date(start + 7.5 * DAY).setHours(0, 0, 0, 0) };
+  }
+  if (period === 'month') return { start: new Date(d.getFullYear(), d.getMonth(), 1).getTime(), end: new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime() };
+  return { start: new Date(d.getFullYear(), 0, 1).getTime(), end: new Date(d.getFullYear() + 1, 0, 1).getTime() };
+}
+
+/** Progress towards a chapter goal: done so far, and where you'd be at an even pace. */
+export function goalProgress(entries: Entry[], period: GoalPeriod, target: number, now = Date.now()): { done: number; target: number; pace: number; start: number; end: number } {
+  const { start, end } = periodBounds(period, now);
+  const done = entries.filter((e) => e.at >= start && e.at < end).length;
+  const pace = Math.round((target * (now - start)) / (end - start));
+  return { done, target, pace, start, end };
+}
+
+/** Chapters per site, most first. */
+export function perSite(entries: Entry[]): Array<[string, number]> {
+  const m = new Map<string, number>();
+  for (const e of entries) m.set(e.domain, (m.get(e.domain) ?? 0) + 1);
+  return [...m].sort((a, b) => b[1] - a[1]);
+}
+
+/** Most chapters of one series read in a single day. */
+export function longestBinge(entries: Entry[]): { series: Series; day: number; chapters: number } | undefined {
+  const m = new Map<string, { series: Series; day: number; chapters: number }>();
+  for (const e of entries) {
+    const k = `${e.series.id}|${dayKey(e.at)}`;
+    const b = m.get(k) ?? { series: e.series, day: startOfDay(e.at), chapters: 0 };
+    b.chapters++;
+    m.set(k, b);
+  }
+  return [...m.values()].sort((a, b) => b.chapters - a.chapters || b.day - a.day)[0];
+}
+
+/** Chapters per weekday, Monday first. */
+export function byWeekday(entries: Entry[]): number[] {
+  const out = Array.from({ length: 7 }, () => 0);
+  for (const e of entries) out[weekdayOf(e.at)]!++;
+  return out;
+}
+
+/** Series marked Completed during the given year (falls back to the last read for older entries). */
+export function finishedIn(library: Series[], year: number): Series[] {
+  return library.filter((s) => s.status === 'completed' && new Date(s.completedAt ?? s.lastReadAt).getFullYear() === year);
+}
+
+/** Chapters and series per genre (only series with genres from AniList count). */
+export function genreBreakdown(entries: Entry[]): Array<{ genre: string; chapters: number; series: number }> {
+  const m = new Map<string, { chapters: number; series: Set<string> }>();
+  for (const e of entries) {
+    for (const g of e.series.cover?.genres ?? []) {
+      const b = m.get(g) ?? { chapters: 0, series: new Set<string>() };
+      b.chapters++;
+      b.series.add(e.series.id);
+      m.set(g, b);
+    }
+  }
+  return [...m].map(([genre, b]) => ({ genre, chapters: b.chapters, series: b.series.size })).sort((a, b) => b.chapters - a.chapters || a.genre.localeCompare(b.genre));
+}

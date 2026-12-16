@@ -16,6 +16,12 @@ describe('pickCover', () => {
     expect(c).toMatchObject({ url: 'https://img.example/1-l.png', sourceId: 1, color: '#123456' });
   });
 
+  it('keeps AniList genres with the cover', () => {
+    const c = pickCover('Eleceed', [{ ...media(2, 'Eleceed', 'Eleceed'), genres: ['Action', 'Comedy', 'Supernatural'] }]);
+    expect(c?.genres).toEqual(['Action', 'Comedy', 'Supernatural']);
+    expect(pickCover('Eleceed', [media(2, 'Eleceed', 'Eleceed')])?.genres).toEqual([]);
+  });
+
   it('matches on a synonym and ignores punctuation', () => {
     const c = pickCover("Omniscient Readers Viewpoint", [media(2, null, 'Jeonjijeok Dokja Sijeom', 'MANGA', ["Omniscient Reader's Viewpoint"])]);
     expect(c?.sourceId).toBe(2);
