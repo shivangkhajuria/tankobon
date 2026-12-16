@@ -4,7 +4,7 @@ Copy each block into the matching field of the [Developer Dashboard](https://chr
 Images are in `store/images/`; regenerate them with `node scripts/store-assets.mjs`.
 
 Before submitting:
-- [ ] Replace `CONTACT_EMAIL` in `store/privacy/index.html`, then host that page and paste its URL below.
+- [x] Privacy policy is live at https://tankobon.pages.dev/privacy/ (source: `store/site/privacy/index.html`, deploy with `npm run deploy:site`).
 - [ ] Run `npm run zip` and upload `.output/tankobon-<version>-chrome.zip`.
 - [ ] Keep the listing neutral: no names or screenshots of unofficial/scanlation sites (see "Review notes").
 
@@ -67,7 +67,7 @@ Tankobon doesn't host, link to or recommend any content. It only remembers what 
 | Small promo tile | `promo-small.png` | 440×280 |
 | Marquee promo tile (optional) | `promo-marquee.png` | 1400×560 |
 
-**Official URL:** leave empty. **Homepage URL:** the privacy page's site, or leave empty. **Support URL:** optional (an email link or an issues page).
+**Official URL:** leave empty. **Homepage URL:** `https://tankobon.pages.dev/` (or leave empty). **Support URL:** `mailto:shivang31k@gmail.com` (optional).
 
 **Mature content:** No.
 
@@ -128,7 +128,7 @@ The new tab page is Tankobon's dashboard: the user's continue-reading shelf, lib
 - [x] I do not use or transfer user data for purposes that are unrelated to my item's single purpose.
 - [x] I do not use or transfer user data to determine creditworthiness or for lending purposes.
 
-**Privacy policy URL:** `https://<where you host store/privacy/>`
+**Privacy policy URL:** `https://tankobon.pages.dev/privacy/`
 
 ## Distribution tab
 - **Visibility:** start with **Unlisted** to install and test the store build through its link, then switch to **Public**.
