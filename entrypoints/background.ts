@@ -75,10 +75,12 @@ function scheduleInspect(tabId: number) {
     tabId,
     setTimeout(async () => {
       pending.delete(tabId);
+      const tab = await browser.tabs.get(tabId).catch(() => undefined); // tab may have closed
+      if (!tab) return;
       try {
-        await inspectTab(await browser.tabs.get(tabId));
-      } catch {
-        // tab went away
+        await inspectTab(tab);
+      } catch (e) {
+        console.warn('[tankobon] could not check tab', tab.url, e);
       }
     }, 1500),
   );

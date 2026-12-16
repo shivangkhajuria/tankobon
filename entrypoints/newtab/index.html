@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>New Tab · Tankobon</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div class="tone" aria-hidden="true"></div>
+
+    <header class="top">
+      <a class="brand" href="#" aria-label="Tankobon">
+        <span class="seal" aria-hidden="true">単</span>
+        <span>Tankobon</span>
+      </a>
+      <label class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+        <input id="q" type="search" placeholder="Search your library" aria-label="Search your library" autocomplete="off" />
+        <kbd>/</kbd>
+      </label>
+    </header>
+
+    <main>
+      <section class="hero">
+        <p id="clock" class="clock"></p>
+        <h1 id="greeting"></h1>
+        <p id="summary" class="summary"></p>
+      </section>
+
+      <section id="empty" class="empty" hidden>
+        <h2>Your shelf is empty</h2>
+        <ol>
+          <li>Open a chapter on any reading site: Asura, MangaDex, Webtoons, anything.</li>
+          <li>Tankobon spots the series and chapter and saves it (look for <b>✓</b> on its icon).</li>
+          <li>Come back here to pick up where you left off, on whichever site you were reading.</li>
+        </ol>
+      </section>
+
+      <section id="continue" class="block" hidden>
+        <div class="block-head">
+          <h2>Continue reading</h2>
+          <span id="continue-count" class="muted"></span>
+        </div>
+        <div id="shelf" class="shelf"></div>
+      </section>
+
+      <section id="board-wrap" class="block" hidden>
+        <div class="block-head">
+          <h2>Library</h2>
+          <span class="muted">Drag a series to another column to change its status</span>
+        </div>
+        <div id="board" class="board"></div>
+      </section>
+
+      <section id="sites-wrap" class="block" hidden>
+        <div class="block-head">
+          <h2>Your reading sites</h2>
+        </div>
+        <div id="sites" class="sites"></div>
+      </section>
+
+      <p id="no-results" class="muted center" hidden>Nothing in your library matches that.</p>
+    </main>
+
+    <footer class="foot muted">
+      Stored only in this browser. <a id="manage" href="#">Backup &amp; restore</a>
+    </footer>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

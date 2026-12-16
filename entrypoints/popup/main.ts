@@ -1,47 +1,9 @@
 import { browser } from 'wxt/browser';
 import { listSeries, originsFor, type Series, type Status } from '@/lib/library';
-import type { Message, TabView } from '@/lib/messages';
-
-const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
+import type { TabView } from '@/lib/messages';
+import { $, ago, ext, h, send, STATUS_LABEL } from '@/lib/ui';
 const full = new URLSearchParams(location.search).has('full');
 if (full) document.body.classList.add('full');
-
-const send = <T = unknown>(msg: Message) => browser.runtime.sendMessage(msg) as Promise<T>;
-
-/** Tiny DOM builder. Text always goes through textContent: titles come from web pages. */
-function h<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  props: Partial<Record<string, string | boolean | ((e: Event) => void)>> = {},
-  ...children: Array<Node | string | null | undefined | false>
-): HTMLElementTagNameMap[K] {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (typeof v === 'function') el.addEventListener(k.replace(/^on/, ''), v);
-    else if (k === 'class') el.className = String(v);
-    else if (k === 'href') {
-      if (/^https?:\/\//i.test(String(v))) el.setAttribute('href', String(v)); // never javascript: etc.
-    } else if (typeof v === 'boolean') (el as any)[k] = v;
-    else if (v !== undefined) el.setAttribute(k, v);
-  }
-  for (const c of children) if (c) el.append(c);
-  return el;
-}
-
-const STATUS_LABEL: Record<Status, string> = { reading: 'Reading', plan: 'Plan to read', completed: 'Completed', dropped: 'Dropped' };
-
-function ago(ts: number): string {
-  const s = Math.max(1, Math.round((Date.now() - ts) / 1000));
-  if (s < 60) return 'just now';
-  const m = Math.round(s / 60);
-  if (m < 60) return `${m}m ago`;
-  const hr = Math.round(m / 60);
-  if (hr < 24) return `${hr}h ago`;
-  const d = Math.round(hr / 24);
-  if (d < 30) return `${d}d ago`;
-  return new Date(ts).toLocaleDateString();
-}
-
-const ext = (url: string) => h('a', { href: url, target: '_blank', rel: 'noreferrer' });
 
 // ---------- This page ----------
 

@@ -32,6 +32,8 @@ const ctx = await chromium.launchPersistentContext('', {
 });
 let sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker'));
 const extId = new URL(sw.url()).host;
+// A freshly installed extension needs a moment to register its listeners; events before that are lost.
+for (let i = 0; i < 100 && !(await sw.evaluate(() => chrome.tabs.onUpdated.hasListeners())); i++) await new Promise((r) => setTimeout(r, 100));
 
 const failures = [];
 const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!ok) failures.push(msg); };
@@ -90,6 +92,29 @@ check(text.includes('Solo Leveling') && text.includes('Chapter 121') && text.inc
 check(text.includes('localhost') && text.includes('127.0.0.1'), 'popup shows where each chapter was read');
 await popup.setViewportSize({ width: 520, height: 420 });
 await popup.screenshot({ path: path.join(outDir, 'library.png') });
+
+// ---------- New tab dashboard ----------
+const nt = await ctx.newPage();
+await nt.setViewportSize({ width: 1280, height: 900 });
+await nt.goto(`chrome-extension://${extId}/newtab.html`);
+await nt.waitForSelector('.volume');
+const shelf = await nt.locator('#shelf').innerText();
+check(shelf.includes('Solo Leveling') && shelf.includes('121'), 'new tab shelf shows Solo Leveling at chapter 121');
+check((await nt.locator('.volume', { hasText: 'Solo Leveling' }).getAttribute('href'))?.includes('chapter-121'), 'cover links straight to the last chapter read');
+check((await nt.locator('[data-status="reading"] .row').count()) === 2, 'board lists both series under Reading');
+check((await nt.locator('.site').count()) === 2, 'reading sites section lists both sites');
+
+await nt.locator('.row', { hasText: 'Nano Machine' }).dragTo(nt.locator('[data-status="completed"]'));
+await wait(600);
+lib = await library();
+check(lib.find((s) => s.title === 'Nano Machine')?.status === 'completed', 'dragging a series to Completed saves its status');
+check((await nt.locator('[data-status="completed"] .row').count()) === 1, 'board re-renders with the series in Completed');
+
+await nt.fill('#q', 'nano');
+await wait(200);
+check((await nt.locator('.row').count()) === 1 && (await nt.locator('.volume').count()) === 0, 'search filters the dashboard');
+await nt.fill('#q', '');
+await nt.screenshot({ path: path.join(outDir, 'newtab.png') });
 
 await ctx.close();
 server.close();

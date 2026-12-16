@@ -7,6 +7,7 @@ Browser extension that remembers which manga / manhwa / manhua / webtoon chapter
 - **Better detection (per site, optional):** grants access to one site and injects `tracker.content.ts`, which reads breadcrumbs / JSON-LD / Madara and MangaStream theme markup, and only saves after you've actually read (20 s on the page, or scrolled halfway).
 - **Matching:** same site + same URL slug → same series; then exact normalized title; then fuzzy title (trigram ≥ 0.88, so "Solo Leveling" and "Solo Leveling: Ragnarok" stay separate). **Fix** in the popup corrects a detection and teaches that site's slug.
 - **Library:** last chapter, every site you read it on (with continue links), status, rename/delete, JSON export/import.
+- **New tab dashboard** (like Toby / Momentum): clock and greeting, "Continue reading" shelf of volume covers, a drag-and-drop board (Reading / Plan to read / Completed / Dropped), your reading sites, and `/` to search. Site icons come from Chrome's local favicon cache, so nothing is fetched from the network.
 
 ## Develop
 ```bash
@@ -27,3 +28,5 @@ Firefox (desktop and Android): `npm run build:firefox` → `.output/firefox-mv3`
 - `entrypoints/background.ts`: tab watching, badge, site modes, message API
 - `entrypoints/tracker.content.ts`: per-site page tracker (better detection)
 - `entrypoints/popup/`: popup and full-page library (`popup.html?full=1`)
+- `entrypoints/newtab/`: new tab dashboard
+- `lib/ui.ts`: shared DOM helpers for the popup and new tab

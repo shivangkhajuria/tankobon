@@ -6,7 +6,8 @@ export default defineConfig({
     description: 'Remembers which manga, manhwa and manhua chapter you read, on any site.',
     // tabs: read each tab's URL and title to spot chapter pages (processed locally).
     // scripting: inject the page tracker only on sites the user turns it on for.
-    permissions: ['tabs', 'storage', 'unlimitedStorage', 'scripting'],
+    // favicon (Chrome only): site icons on the new tab page come from the browser's own cache.
+    permissions: ['tabs', 'storage', 'unlimitedStorage', 'scripting', ...(browser === 'firefox' ? [] : ['favicon'])],
     // Requested one site at a time from the popup ("Better detection on this site").
     optional_host_permissions: ['*://*/*'],
     ...(browser === 'firefox' && {
