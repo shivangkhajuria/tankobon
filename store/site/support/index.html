@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tankobon support</title>
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <meta name="description" content="Help with the Tankobon browser extension: common questions and how to get in touch." />
+    <style>
+      :root { --paper: #f5f0e6; --ink: #16151a; --muted: #6d675c; --line: #e2d9c7; --accent: #d93b22; color-scheme: light dark; }
+      @media (prefers-color-scheme: dark) { :root { --paper: #111014; --ink: #eeeae2; --muted: #9a958c; --line: #2c2a31; --accent: #ff6a4d; } }
+      body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; }
+      main { max-width: 720px; margin: 0 auto; padding: 48px 24px 80px; }
+      h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+      h2 { font-size: 19px; margin: 36px 0 8px; }
+      .muted { color: var(--muted); }
+      a { color: var(--accent); }
+      table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 8px 0; }
+      th, td { text-align: left; vertical-align: top; padding: 8px 10px 8px 0; border-top: 1px solid var(--line); }
+      th { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+      .summary { border-left: 4px solid var(--accent); padding: 4px 0 4px 16px; margin: 24px 0; }
+      li { margin: 4px 0; }
+      h3 { font-size: 16px; margin: 22px 0 4px; }
+      p { margin: 4px 0 10px; }
+      .card { border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; margin: 24px 0; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Tankobon support</h1>
+      <p class="muted">Help with the Tankobon browser extension</p>
+
+      <div class="card">
+        <b>Need help, found a bug, or a site isn't detected?</b><br />
+        Email <a href="mailto:shivang31k@gmail.com?subject=Tankobon">shivang31k@gmail.com</a>.
+        For a detection problem, include the chapter page's address and title. Please don't send your library export unless asked.
+      </div>
+
+      <h2>Common questions</h2>
+
+      <h3>A chapter wasn't saved</h3>
+      <p>
+        Wait a couple of seconds after the page loads, then look at the Tankobon icon. <b>✓</b> means saved, <b>?</b> means Tankobon thinks it's a chapter but isn't sure:
+        open the popup and choose <b>Save it</b>. If the page shows <b>Not a chapter</b>, choose <b>It is. Save it</b> and enter the series and chapter.
+      </p>
+
+      <h3>The series name or chapter number is wrong</h3>
+      <p>Open the popup on that page and choose <b>Fix</b>. Tankobon remembers the fix for that site, so the next chapters are saved correctly.</p>
+
+      <h3>A site keeps getting it wrong</h3>
+      <p>
+        In the popup on that site, choose <b>Better detection here</b>. Chrome asks for access to that one site, and Tankobon then reads the page itself for the exact title.
+        You can remove the access any time from Chrome's extension settings.
+      </p>
+
+      <h3>I don't want Tankobon on a certain site</h3>
+      <p>Open the popup on that site and choose <b>Pause this site</b>.</p>
+
+      <h3>The same series shows up twice</h3>
+      <p>Different sites sometimes use different names. Open one of them in the popup, choose <b>Rename</b>, and give it the same name as the other, or delete the extra one.</p>
+
+      <h3>Moving to another computer, or keeping a backup</h3>
+      <p>
+        Your library is stored only in this browser and isn't synced. Use <b>Export</b> in the library (popup → expand icon, or "Backup &amp; restore" on the new tab page) to save a file,
+        then <b>Import</b> it on the other computer.
+      </p>
+
+      <h3>I want Chrome's normal new tab page back</h3>
+      <p>Tankobon's dashboard replaces the new tab page. To go back, turn Tankobon off at <code>chrome://extensions</code>. Chrome doesn't offer a separate switch for only the new tab page.</p>
+
+      <h3>Covers are missing or wrong</h3>
+      <p>
+        Real covers are optional and come from AniList. A series without a confident match keeps the drawn cover. Renaming a series looks its cover up again.
+        Turn covers on or off from the link at the bottom of the new tab page.
+      </p>
+
+      <h2>Privacy</h2>
+      <p>Your reading library never leaves your browser. Read the full <a href="/privacy/">privacy policy</a>.</p>
+    </main>
+  </body>
+</html>

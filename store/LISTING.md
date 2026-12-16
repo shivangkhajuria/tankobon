@@ -55,7 +55,7 @@ PRIVATE BY DESIGN
 Tankobon doesn't host, link to or recommend any content. It only remembers what you've read.
 ```
 
-**Category:** `Productivity` (alternative: `Tools`)
+**Category:** `Entertainment` (under Lifestyle). Alternative: `Tools` or `Workflow & Planning` (under Productivity). "Productivity" itself is a group, not a category you can pick.
 
 **Language:** `English`
 
@@ -67,7 +67,7 @@ Tankobon doesn't host, link to or recommend any content. It only remembers what 
 | Small promo tile | `promo-small.png` | 440×280 |
 | Marquee promo tile (optional) | `promo-marquee.png` | 1400×560 |
 
-**Official URL:** leave empty. **Homepage URL:** `https://tankobon.pages.dev/` (or leave empty). **Support URL:** `mailto:shivang31k@gmail.com` (optional).
+**Official URL:** leave empty. **Homepage URL:** `https://tankobon.pages.dev/` (or leave empty). **Support URL:** `https://tankobon.pages.dev/support/` (the field only accepts web addresses, not `mailto:`).
 
 **Mature content:** No.
 

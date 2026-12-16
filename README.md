@@ -40,7 +40,7 @@ Firefox (desktop and Android): `npm run build:firefox` → `.output/firefox-mv3`
 Everything for the Chrome Web Store is in `store/`:
 
 - `store/LISTING.md`: listing text, permission reasons and privacy answers, ready to paste.
-- `store/site/`: the public site on Cloudflare Pages, currently the privacy policy at https://tankobon.pages.dev/privacy/. Deploy with `npm run deploy:site`.
+- `store/site/`: the public site on Cloudflare Pages, the privacy policy (https://tankobon.pages.dev/privacy/) and support page (https://tankobon.pages.dev/support/). Deploy with `npm run deploy:site`.
 - `store/images/`: 1280×800 screenshots and promo tiles. Regenerate with `npm run store:assets`.
 - `store/icon.svg`: icon source. Regenerate `public/icon/*.png` with `npm run icons`.
 
