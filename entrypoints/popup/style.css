@@ -69,7 +69,26 @@ form.fix .actions { grid-column: 1 / -1; margin-top: 0; }
 #list { list-style: none; margin: 8px 0 0; padding: 0; }
 #list li { border-bottom: 1px solid var(--line); padding: 8px 2px; }
 #list li:last-child { border-bottom: 0; }
-.series-head { display: flex; justify-content: space-between; gap: 8px; cursor: pointer; }
+.series-head { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.thumb {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 44px;
+  border-radius: 3px 5px 5px 3px;
+  overflow: hidden;
+  color: #fff;
+  font-size: 14px;
+  background: linear-gradient(160deg, hsl(var(--h) 46% 46%), hsl(calc(var(--h) + 30) 48% 26%));
+  box-shadow: inset 3px 0 0 rgba(0, 0, 0, 0.18);
+}
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+body.full .thumb { width: 40px; height: 60px; font-size: 18px; }
+.reads { list-style: none; margin: 2px 0 8px; padding: 0; font-size: 12px; }
+.reads li { display: flex; gap: 4px; padding: 2px 0; white-space: nowrap; }
+.reads li > a { font-weight: 600; }
+.reads time { margin-left: auto; padding-left: 8px; }
 .series-head .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .series-head .meta { font-size: 12px; color: var(--muted); }
 a { color: var(--accent); text-decoration: none; }

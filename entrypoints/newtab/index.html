@@ -56,6 +56,45 @@
         <div id="shelf" class="shelf"></div>
       </section>
 
+      <section id="activity-wrap" class="block" hidden>
+        <div class="block-head">
+          <h2>Your reading</h2>
+          <span id="heat-range" class="muted"></span>
+        </div>
+        <div id="stats" class="stats"></div>
+        <div class="heat-card">
+          <div id="heat" class="heat" role="img"></div>
+          <div class="heat-legend muted">Less <i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> More</div>
+        </div>
+      </section>
+
+      <div id="split" class="split" hidden>
+        <section id="history-wrap" class="block">
+          <div class="block-head">
+            <h2>History</h2>
+            <span id="history-count" class="muted"></span>
+          </div>
+          <div id="history" class="history"></div>
+          <button id="history-more" class="btn more" type="button" hidden>Show more</button>
+        </section>
+
+        <aside class="side">
+          <section id="dust-wrap" class="block" hidden>
+            <div class="block-head">
+              <h2>Gathering dust</h2>
+              <span class="muted">Reading, untouched for 2+ weeks</span>
+            </div>
+            <div id="dust" class="mini-list"></div>
+          </section>
+          <section id="new-wrap" class="block" hidden>
+            <div class="block-head">
+              <h2>Recently added</h2>
+            </div>
+            <div id="new" class="mini-list"></div>
+          </section>
+        </aside>
+      </div>
+
       <section id="board-wrap" class="block" hidden>
         <div class="block-head">
           <h2>Library</h2>
@@ -77,6 +116,8 @@
     <footer class="foot muted">
       Stored only in this browser. <a id="manage" href="#">Backup &amp; restore</a> · <a href="#" id="covers-toggle" hidden></a>
     </footer>
+
+    <dialog id="detail" class="detail" aria-labelledby="detail-title"></dialog>
 
     <script type="module" src="./main.ts"></script>
   </body>

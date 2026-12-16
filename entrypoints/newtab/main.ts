@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import { getSettings, listSeries, type Series, type Settings, type Status } from '@/lib/library';
-import { $, ago, formatChapter, h, hueOf, send, siteIcon, STATUS_LABEL } from '@/lib/ui';
+import { $, ago, coverThumb, formatChapter, fmtDay, fmtFull, fmtTime, h, hueOf, send, siteIcon, STATUS_LABEL } from '@/lib/ui';
+import { allReads, dayKey, heatmap, level, perDay, startOfDay, streaks, timeOfDay, topSeries, type Entry, type TimeOfDay } from '@/lib/stats';
 
 const COLUMNS: Array<{ status: Status; color: string }> = [
   { status: 'reading', color: 'var(--accent)' },
@@ -9,10 +10,17 @@ const COLUMNS: Array<{ status: Status; color: string }> = [
   { status: 'dropped', color: '#8a8478' },
 ];
 const SHELF_SIZE = 12;
+const HEAT_WEEKS = 52;
+const HISTORY_PAGE = 25;
+const DUST_DAYS = 14;
+const DAY = 864e5;
 
 let library: Series[] = [];
 let query = '';
 let settings: Settings = { covers: 'ask' };
+let historyShown = HISTORY_PAGE;
+let detailId: string | undefined;
+const art = () => settings.covers === 'on';
 
 // ---------- Hero ----------
 
@@ -116,7 +124,7 @@ function row(s: Series): HTMLElement {
       h(
         'div',
         { class: 'sub' },
-        `${s.lastLabel} · ${ago(s.lastReadAt)}`,
+        h('span', { title: `Last read ${fmtFull(s.lastReadAt)}` }, `${s.lastLabel} · ${ago(s.lastReadAt)}`),
         ...sites.slice(0, 3).map(([domain, p]) =>
           h('a', { class: 'chip', href: p.lastUrl, title: `${p.lastLabel} on ${domain}` }, siteIcon(domain), domain.replace(/\.[a-z]+$/, '')),
         ),
@@ -130,6 +138,10 @@ function row(s: Series): HTMLElement {
     el.classList.add('dragging');
   });
   el.addEventListener('dragend', () => el.classList.remove('dragging'));
+  el.addEventListener('click', (e) => {
+    if ((e.target as Element).closest('a, select')) return;
+    openDetail(s.id);
+  });
   return el;
 }
 
@@ -169,6 +181,238 @@ async function setStatus(id: string, status: Status) {
   s.status = status; // optimistic; storage change re-renders with the saved value
   render();
   await send({ type: 'updateSeries', id, patch: { status } });
+}
+
+// ---------- Activity ----------
+
+const PERSONA_HINT: Record<TimeOfDay, string> = {
+  'Early bird': 'most chapters before 10 am',
+  'Daytime reader': 'most chapters 10 am – 6 pm',
+  'Evening reader': 'most chapters 6 – 11 pm',
+  'Night owl': 'most chapters after 11 pm',
+};
+
+function tile(label: string, value: string, sub?: Node | string): HTMLElement {
+  return h('div', { class: 'stat' }, h('div', { class: 'stat-label' }, label), h('div', { class: 'stat-value' }, value), sub ? h('div', { class: 'stat-sub' }, sub) : null);
+}
+
+const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+
+function renderActivity(entries: Entry[]) {
+  $('#activity-wrap').hidden = entries.length === 0;
+  if (!entries.length) return;
+  const now = Date.now();
+  const days = perDay(entries);
+  const { current, best } = streaks(days, now);
+  const today = startOfDay(now);
+  const weekStart = today - ((new Date(today).getDay() + 6) % 7) * DAY;
+  const monthStart = new Date(new Date(today).getFullYear(), new Date(today).getMonth(), 1).getTime();
+  const thisWeek = entries.filter((e) => e.at >= weekStart).length;
+  const lastWeek = entries.filter((e) => e.at >= weekStart - 7 * DAY && e.at < weekStart).length;
+  const thisMonth = entries.filter((e) => e.at >= monthStart).length;
+  const top = topSeries(entries, monthStart);
+  const persona = timeOfDay(entries);
+  const sites = new Set(entries.map((e) => e.domain)).size;
+  const series = new Set(entries.map((e) => e.series.id)).size;
+
+  // A span, not a button: it has to stay inline so a long title truncates with an ellipsis.
+  const topLink =
+    top &&
+    h('span', { class: 'link', role: 'button', tabindex: '0', title: `${top.series.title}: ${plural(top.chapters, 'chapter')} this month`, onclick: () => openDetail(top.series.id), onkeydown: (e: KeyboardEvent) => e.key === 'Enter' && openDetail(top.series.id) }, top.series.title);
+  $('#stats').replaceChildren(
+    tile('Streak', plural(current, 'day'), best > current ? `Best: ${plural(best, 'day')}` : current ? 'Your best yet' : 'Read a chapter to start one'),
+    tile('This week', plural(thisWeek, 'chapter'), lastWeek ? `${plural(lastWeek, 'chapter')} last week` : 'Since Monday'),
+    tile('This month', plural(thisMonth, 'chapter'), topLink ? h('span', {}, 'Most read: ', topLink) : new Date(now).toLocaleDateString([], { month: 'long' })),
+    tile('All time', plural(entries.length, 'chapter'), `${series.toLocaleString()} series · ${plural(sites, 'site')}`),
+    persona ? tile('You are', persona, PERSONA_HINT[persona]) : tile('Tracking since', fmtDay(entries[entries.length - 1]!.at), ago(entries[entries.length - 1]!.at)),
+  );
+
+  const grid = heatmap(days, HEAT_WEEKS, now);
+  const cells = grid.flat().filter(Boolean) as Array<{ day: number; count: number }>;
+  const max = Math.max(0, ...cells.map((c) => c.count));
+  const active = cells.filter((c) => c.count > 0).length;
+  $('#heat-range').textContent = `${plural(active, 'reading day')} in the last year`;
+  const heat = $('#heat');
+  heat.setAttribute('aria-label', `Chapters per day for the last ${HEAT_WEEKS} weeks`);
+  let lastMonth = -1;
+  heat.replaceChildren(
+    h('div', { class: 'heat-days muted' }, h('span', {}, 'Mon'), h('span', {}), h('span', {}, 'Wed'), h('span', {}), h('span', {}, 'Fri'), h('span', {}), h('span', {})),
+    ...grid.map((week) => {
+      const first = week.find(Boolean);
+      const m = first ? new Date(first.day).getMonth() : -1;
+      const label = m !== lastMonth && first && new Date(first.day).getDate() <= 7 ? new Date(first.day).toLocaleDateString([], { month: 'short' }) : '';
+      if (label) lastMonth = m;
+      return h(
+        'div',
+        { class: 'heat-week' },
+        h('span', { class: 'heat-month muted' }, label),
+        ...week.map((c) =>
+          c
+            ? h('i', { class: `l${level(c.count, max)}${dayKey(c.day) === dayKey(now) ? ' today' : ''}`, title: `${c.count ? plural(c.count, 'chapter') : 'No chapters'} · ${new Date(c.day).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}` })
+            : h('i', { class: 'future' }),
+        ),
+      );
+    }),
+  );
+  heat.scrollLeft = heat.scrollWidth; // narrow screens: show the most recent weeks
+}
+
+// ---------- History ----------
+
+interface Session {
+  series: Series;
+  reads: Entry[]; // newest first
+}
+
+/** Back-to-back chapters of the same series on the same day become one entry ("Chapter 420 → 431"). */
+function sessions(entries: Entry[]): Session[] {
+  const out: Session[] = [];
+  for (const e of entries) {
+    const last = out[out.length - 1];
+    if (last && last.series === e.series && dayKey(last.reads[0]!.at) === dayKey(e.at)) last.reads.push(e);
+    else out.push({ series: e.series, reads: [e] });
+  }
+  return out;
+}
+
+function historyItem(sess: Session): HTMLElement {
+  const newest = sess.reads[0]!;
+  const oldest = sess.reads[sess.reads.length - 1]!;
+  const n = sess.reads.length;
+  const chapters = sess.reads.map((r) => r.chapter);
+  const label = n === 1 ? newest.label : `Chapters ${formatChapter(Math.min(...chapters))} → ${formatChapter(Math.max(...chapters))}`;
+  const domains = [...new Set(sess.reads.map((r) => r.domain))];
+  return h(
+    'div',
+    { class: 'h-item' },
+    h('time', { class: 'h-time', datetime: new Date(newest.at).toISOString(), title: n > 1 ? `${fmtFull(oldest.at)} – ${fmtTime(newest.at)}` : fmtFull(newest.at) }, fmtTime(newest.at)),
+    coverThumb(sess.series, art()),
+    h(
+      'div',
+      { class: 'h-body' },
+      h('button', { class: 'h-title link', type: 'button', onclick: () => openDetail(sess.series.id) }, sess.series.title),
+      h(
+        'div',
+        { class: 'h-sub' },
+        h('a', { href: newest.url, title: `Open ${newest.label} on ${newest.domain}` }, label),
+        n > 1 ? h('span', { class: 'muted' }, ` · ${n} chapters`) : null,
+        ...domains.map((d) => h('span', { class: 'chip static' }, siteIcon(d), d.replace(/\.[a-z]+$/, ''))),
+      ),
+    ),
+  );
+}
+
+function renderHistory(entries: Entry[]) {
+  const all = sessions(entries);
+  $('#history-count').textContent = entries.length ? `${plural(entries.length, 'chapter')} logged` : '';
+  const shown = all.slice(0, historyShown);
+  const groups: HTMLElement[] = [];
+  let day = '';
+  let list: HTMLElement | undefined;
+  for (const sess of shown) {
+    const key = dayKey(sess.reads[0]!.at);
+    if (key !== day) {
+      day = key;
+      const count = entries.filter((e) => dayKey(e.at) === key).length;
+      list = h('div', { class: 'h-list' });
+      groups.push(h('div', { class: 'h-day' }, h('div', { class: 'h-day-head' }, h('b', {}, fmtDay(sess.reads[0]!.at)), h('span', { class: 'muted' }, plural(count, 'chapter'))), list));
+    }
+    list!.append(historyItem(sess));
+  }
+  $('#history').replaceChildren(...(groups.length ? groups : [h('p', { class: 'muted' }, 'No chapters match.')]));
+  $('#history-more').hidden = all.length <= historyShown;
+}
+
+// ---------- Side lists ----------
+
+function miniItem(s: Series, sub: string, subTitle: string): HTMLElement {
+  return h(
+    'button',
+    { class: 'mini', type: 'button', onclick: () => openDetail(s.id) },
+    coverThumb(s, art()),
+    h('span', { class: 'mini-body' }, h('span', { class: 'mini-title' }, s.title), h('span', { class: 'mini-sub muted', title: subTitle }, sub)),
+  );
+}
+
+function renderSide(items: Series[]) {
+  const now = Date.now();
+  const dust = items
+    .filter((s) => s.status === 'reading' && now - s.lastReadAt > DUST_DAYS * DAY)
+    .sort((a, b) => a.lastReadAt - b.lastReadAt)
+    .slice(0, 6);
+  $('#dust-wrap').hidden = dust.length === 0;
+  $('#dust').replaceChildren(...dust.map((s) => miniItem(s, `${s.lastLabel} · ${ago(s.lastReadAt)}`, `Last read ${fmtFull(s.lastReadAt)}`)));
+
+  const added = [...items].sort((a, b) => b.createdAt - a.createdAt).slice(0, 5);
+  $('#new-wrap').hidden = added.length === 0;
+  $('#new').replaceChildren(...added.map((s) => miniItem(s, `Added ${fmtDay(s.createdAt).replace(/^(Today|Yesterday)$/, (m) => m.toLowerCase())}`, `First read ${fmtFull(s.createdAt)}`)));
+}
+
+// ---------- Series detail ----------
+
+function openDetail(id: string) {
+  detailId = id;
+  renderDetail();
+  const dlg = $<HTMLDialogElement>('#detail');
+  if (!dlg.open) dlg.showModal();
+}
+
+function renderDetail() {
+  const dlg = $<HTMLDialogElement>('#detail');
+  const s = library.find((x) => x.id === detailId);
+  if (!s) {
+    if (dlg.open) dlg.close();
+    return;
+  }
+  const reads = [...s.reads].sort((a, b) => b.at - a.at);
+  const sites = Object.entries(s.sites).sort((a, b) => b[1].lastReadAt - a[1].lastReadAt);
+  const select = h('select', { 'aria-label': 'Status' }, ...COLUMNS.map((c) => h('option', { value: c.status, selected: c.status === s.status }, STATUS_LABEL[c.status])));
+  select.addEventListener('change', () => setStatus(s.id, select.value as Status));
+
+  dlg.replaceChildren(
+    h('button', { class: 'd-close', type: 'button', 'aria-label': 'Close', onclick: () => dlg.close() }, '×'),
+    h(
+      'header',
+      { class: 'd-head' },
+      coverThumb(s, art(), 'd-cover'),
+      h(
+        'div',
+        { class: 'd-info' },
+        h('h2', { id: 'detail-title' }, s.title),
+        h('p', { class: 'muted' }, `${s.lastLabel} · last read ${fmtDay(s.lastReadAt).replace(/^(Today|Yesterday)$/, (m) => m.toLowerCase())}, ${fmtTime(s.lastReadAt)}`),
+        h(
+          'dl',
+          { class: 'd-facts' },
+          h('div', {}, h('dt', {}, 'Chapters logged'), h('dd', {}, s.reads.length.toLocaleString())),
+          h('div', {}, h('dt', {}, 'Sites'), h('dd', {}, String(sites.length))),
+          h('div', {}, h('dt', {}, 'Tracking since'), h('dd', { title: fmtFull(s.createdAt) }, new Date(s.createdAt).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }))),
+        ),
+        h(
+          'div',
+          { class: 'd-actions' },
+          h('a', { class: 'btn primary', href: s.lastUrl }, `Continue ${s.lastLabel} →`),
+          select,
+          s.cover?.sourceUrl ? h('a', { class: 'btn', href: s.cover.sourceUrl, target: '_blank', rel: 'noreferrer' }, 'AniList ↗') : null,
+        ),
+      ),
+    ),
+    h('h3', {}, 'Where you read it'),
+    h(
+      'table',
+      { class: 'd-sites' },
+      ...sites.map(([domain, p]) =>
+        h('tr', {}, h('td', {}, h('span', { class: 'chip static' }, siteIcon(domain), domain)), h('td', {}, h('a', { href: p.lastUrl }, p.lastLabel)), h('td', { class: 'muted', title: fmtFull(p.lastReadAt) }, `${fmtDay(p.lastReadAt)}, ${fmtTime(p.lastReadAt)}`)),
+      ),
+    ),
+    h('h3', {}, `Chapter history`),
+    h(
+      'ol',
+      { class: 'd-reads' },
+      ...reads.map((r) =>
+        h('li', {}, h('a', { href: r.url }, r.label), h('span', { class: 'muted' }, r.domain), h('time', { class: 'muted', datetime: new Date(r.at).toISOString(), title: fmtFull(r.at) }, `${fmtDay(r.at)}, ${fmtTime(r.at)}`)),
+      ),
+    ),
+  );
 }
 
 // ---------- Sites ----------
@@ -219,8 +463,14 @@ function render() {
   $('#empty').hidden = library.length > 0;
   $('#no-results').hidden = !(library.length && query && items.length === 0);
   renderShelf(items);
+  const entries = allReads(items);
+  renderActivity(query ? allReads(library) : entries);
+  $('#split').hidden = library.length === 0;
+  renderHistory(entries);
+  renderSide(items);
   renderBoard(items);
   renderSites(items);
+  if (detailId && $<HTMLDialogElement>('#detail').open) renderDetail();
 }
 
 async function load() {
@@ -252,6 +502,16 @@ $('#manage').addEventListener('click', (e) => {
   e.preventDefault();
   void browser.tabs.create({ url: browser.runtime.getURL('/popup.html?full=1') });
 });
+
+$('#history-more').addEventListener('click', () => {
+  historyShown += HISTORY_PAGE * 2;
+  render();
+});
+$<HTMLDialogElement>('#detail').addEventListener('click', (e) => {
+  const dlg = e.currentTarget as HTMLDialogElement;
+  if (e.target === dlg) dlg.close(); // click on the backdrop
+});
+$<HTMLDialogElement>('#detail').addEventListener('close', () => (detailId = undefined));
 
 $('#covers-yes').addEventListener('click', () => void setCovers('on'));
 $('#covers-no').addEventListener('click', () => void setCovers('off'));

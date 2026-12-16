@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
-import { listSeries, originsFor, type Series, type Status } from '@/lib/library';
+import { getSettings, listSeries, originsFor, type Series, type Status } from '@/lib/library';
 import type { TabView } from '@/lib/messages';
-import { $, ago, ext, h, send, STATUS_LABEL } from '@/lib/ui';
+import { $, ago, coverThumb, ext, fmtDay, fmtFull, fmtTime, h, send, STATUS_LABEL } from '@/lib/ui';
 const full = new URLSearchParams(location.search).has('full');
 if (full) document.body.classList.add('full');
 
@@ -100,6 +100,7 @@ function showFix(view: TabView) {
 // ---------- Library ----------
 
 let library: Series[] = [];
+let showCovers = false;
 const open = new Set<string>();
 
 function renderList() {
@@ -120,11 +121,12 @@ function renderSeries(s: Series) {
   const head = h(
     'div',
     { class: 'series-head', onclick: (e: Event) => { if ((e.target as Element).closest('a')) return; open.has(s.id) ? open.delete(s.id) : open.add(s.id); renderList(); } },
+    coverThumb(s, showCovers),
     h(
       'div',
-      { style: 'min-width:0' },
+      { style: 'min-width:0;flex:1' },
       h('div', { class: 'name', title: s.title }, s.title),
-      h('div', { class: 'meta' }, `${s.lastLabel} · ${lastSite?.[0] ?? ''} · ${ago(s.lastReadAt)}${s.status !== 'reading' ? ` · ${STATUS_LABEL[s.status]}` : ''}`),
+      h('div', { class: 'meta', title: `Last read ${fmtFull(s.lastReadAt)}` }, `${s.lastLabel} · ${lastSite?.[0] ?? ''} · ${ago(s.lastReadAt)}${s.status !== 'reading' ? ` · ${STATUS_LABEL[s.status]}` : ''}`),
     ),
     Object.assign(ext(s.lastUrl), { className: 'continue', textContent: 'Continue ↗' }),
   );
@@ -148,10 +150,21 @@ function renderSeries(s: Series) {
         'table',
         {},
         ...sites.map(([domain, p]) =>
-          h('tr', {}, h('td', {}, domain), h('td', {}, Object.assign(ext(p.lastUrl), { textContent: p.lastLabel })), h('td', { class: 'muted' }, ago(p.lastReadAt))),
+          h('tr', {}, h('td', {}, domain), h('td', {}, Object.assign(ext(p.lastUrl), { textContent: p.lastLabel })), h('td', { class: 'muted', title: fmtFull(p.lastReadAt) }, ago(p.lastReadAt))),
         ),
       ),
-      h('div', { class: 'muted' }, `${s.reads.length} chapter${s.reads.length === 1 ? '' : 's'} logged`),
+      h('div', { class: 'muted' }, 'Recent chapters'),
+      h(
+        'ol',
+        { class: 'reads' },
+        ...[...s.reads]
+          .sort((a, b) => b.at - a.at)
+          .slice(0, full ? 50 : 6)
+          .map((r) =>
+            h('li', {}, Object.assign(ext(r.url), { textContent: r.label }), h('span', { class: 'muted' }, ` · ${r.domain}`), h('time', { class: 'muted', datetime: new Date(r.at).toISOString(), title: fmtFull(r.at) }, `${fmtDay(r.at)}, ${fmtTime(r.at)}`)),
+          ),
+      ),
+      h('div', { class: 'muted' }, `${s.reads.length} chapter${s.reads.length === 1 ? '' : 's'} logged · tracking since ${fmtDay(s.createdAt)}`),
       h(
         'div',
         { class: 'row' },
@@ -180,7 +193,7 @@ async function remove(s: Series) {
 }
 
 async function loadLibrary() {
-  library = await listSeries();
+  [library, showCovers] = await Promise.all([listSeries(), getSettings().then((x) => x.covers === 'on')]);
   renderList();
 }
 

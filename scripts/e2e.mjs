@@ -103,6 +103,19 @@ check(shelf.includes('Solo Leveling') && shelf.includes('121'), 'new tab shelf s
 check((await nt.locator('.volume', { hasText: 'Solo Leveling' }).getAttribute('href'))?.includes('chapter-121'), 'cover links straight to the last chapter read');
 check((await nt.locator('[data-status="reading"] .row').count()) === 2, 'board lists both series under Reading');
 check((await nt.locator('.site').count()) === 2, 'reading sites section lists both sites');
+const history = await nt.locator('#history').innerText();
+check(history.includes('Today') && history.includes('Solo Leveling') && history.includes('Nano Machine'), 'history lists today\'s chapters');
+check(/Chapters 120 → 121/.test(history), 'history groups back-to-back chapters of one series');
+check((await nt.locator('.stat').count()) === 5 && (await nt.locator('.stat', { hasText: 'All time' }).innerText()).includes('3 chapters'), 'activity tiles count every chapter');
+check((await nt.locator('.heat i.today').getAttribute('class'))?.includes('l4'), 'heatmap marks today as the busiest day');
+check(await nt.locator('#covers-offer').isVisible(), 'covers are offered, not on by default');
+
+await nt.locator('.row', { hasText: 'Solo Leveling' }).locator('.sub').first().click();
+await nt.waitForSelector('#detail[open]');
+const detail = await nt.locator('#detail').innerText();
+check(detail.includes('Solo Leveling') && detail.includes('Chapter 121') && detail.includes('Chapter 120') && detail.includes('127.0.0.1'), 'series panel shows chapter history and sites');
+await nt.keyboard.press('Escape');
+check(!(await nt.locator('#detail').evaluate((d) => d.open)), 'series panel closes with Escape');
 
 await nt.locator('.row', { hasText: 'Nano Machine' }).dragTo(nt.locator('[data-status="completed"]'));
 await wait(600);

@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import type { Status } from './library';
+import type { Series, Status } from './library';
 import type { Message } from './messages';
 
 export const $ = <T extends HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
@@ -74,4 +74,41 @@ export function siteIcon(domain: string): HTMLElement {
   if (!src) return letter;
   const img = h('img', { class: 'site-icon', src, alt: '', width: '16', height: '16', loading: 'lazy' });
   return img;
+}
+
+// ---------- Time ----------
+
+/** "21:42" or "9:42 pm", following the browser's locale. */
+export const fmtTime = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+/** "Today", "Yesterday", "Mon 14 Dec" (adds the year when it isn't this year). */
+export function fmtDay(ts: number, now = Date.now()): string {
+  const d = new Date(ts);
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const diff = Math.round((today.getTime() - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Yesterday';
+  return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', ...(d.getFullYear() !== today.getFullYear() && { year: 'numeric' }) });
+}
+
+/** Full date and time, for tooltips. */
+export const fmtFull = (ts: number) => new Date(ts).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+
+// ---------- Covers ----------
+
+/** Small cover: real art when covers are on and one was found, else a drawn cover with the initial. */
+export function coverThumb(s: Series, showArt: boolean, cls = 'thumb'): HTMLElement {
+  const el = h('span', { class: cls, style: `--h:${hueOf(s.title)}`, 'aria-hidden': 'true' });
+  const letter = () => el.replaceChildren(h('b', {}, [...s.title.trim()][0]?.toUpperCase() ?? '?'));
+  if (showArt && s.cover && /^https:\/\//.test(s.cover.url)) {
+    const img = h('img', { alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', src: s.cover.url });
+    img.addEventListener('error', () => {
+      el.classList.remove('has-art');
+      letter();
+    });
+    el.classList.add('has-art');
+    el.append(img);
+  } else letter();
+  return el;
 }
