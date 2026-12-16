@@ -34,6 +34,37 @@ describe('detect', () => {
     expect(d.seriesSlug).toBe('novel:absolute-domination');
   });
 
+  // Real tab titles collected from the sites listed on everythingmoe.com (Dec 2026)
+  const real: Array<[string, string, string, number]> = [
+    ['https://www.mangahome.com/manga/kodomo_x_otona_no_houteishiki/c001', 'Kodomo x Otona no Houteishiki 1 - Read Kodomo x Otona no Houteishiki 1', 'Kodomo x Otona no Houteishiki', 1],
+    ['https://fanfox.net/manga/vigilante_boku_no_hero_academia_illegals/c126/1.html', 'Vigilante Boku no Hero Academia Illegals 126 - Read Vigilante Boku no Hero Academia Illegals Chapter 126 Online', 'Vigilante Boku no Hero Academia Illegals', 126],
+    ['https://mangakatana.com/manga/my-neighbor-kurokawa-san.27388/c57', 'Chapter 57: What a Face to Make - My Neighbor Kurokawa-san', 'My Neighbor Kurokawa-san', 57],
+    ['https://mangaplus.shueisha.co.jp/viewer/1031285', '[#190] MARRIAGETOXIN | MANGA Plus', 'MARRIAGETOXIN', 190],
+    ['https://atsu.moe/read/rEK6/YBO6y', 'Yuko, the Ghost in My Room - # 1', 'Yuko, the Ghost in My Room', 1],
+    ['https://www.mangakawaii.fr/manga/sonic-comic/6', 'Sonic Comic — Chapitre 6 en VF | MangaKawaii', 'Sonic Comic', 6],
+    ['https://manhwaweb.ws/manhwa/the-unlimited-bacteriomancer-3468/chapter-1', 'The Unlimited Bacteriomancer Capítulo 1 en Español | ManhwaWeb', 'The Unlimited Bacteriomancer', 1],
+    ['https://pandatoons.com/read/u7L7Rhphu0Qi', '유일무이의 네크로맨서 - 제157화 | PandaToons', '유일무이의 네크로맨서', 157],
+    ['https://raw1001.net/manga/zhou-shu-hui-zhan001/di272hua', '呪術廻戦 第272話 を早く読む - raw1001 - 漫画ロウ', '呪術廻戦', 272],
+    ['https://rawfree.guru/x/', 'ロイヤルテーラー　―王宮の裁縫師― – Raw 【第26.2話】 – Manga Raw', 'ロイヤルテーラー ―王宮の裁縫師―', 26.2],
+    ['https://nicomanga.com/manga244/a718c5fd/chapter-c470i326878.html', 'Read MAIRIMASHITA! IRUMA-KUN - RAW Chapter 470 - Raw & Translated | Nicomanga', 'MAIRIMASHITA! IRUMA-KUN', 470],
+    ['https://mangataro.org/read/x/ch274', 'Chapter 274 - Ranker’s Return (Remake) | MangaTaro', 'Ranker’s Return (Remake)', 274],
+    ['https://rawkuma.net/one-night-morning-chapter-128/', 'One Night – Morning Chapter 128 – Rawkuma', 'One Night – Morning', 128],
+    ['https://www.mangaread.org/manga/sewayaki-kitsune-no-senko-san/chapter-93/', 'Read Manga Sewayaki Kitsune No Senko-San - Chapter 93', 'Sewayaki Kitsune No Senko-San', 93],
+    ['https://mangapill.com/chapters/123-10009000/manga-de-wakaru-toukeigaku-chapter-9', 'Manga de Wakaru Toukeigaku Chapter 9 - Mangapill', 'Manga de Wakaru Toukeigaku', 9],
+    ['https://mangamikan.com/read/51236', 'Read Glasses with a Chance of Delinquent Manga Chapter 50 at MangaMikan', 'Glasses with a Chance of Delinquent', 50],
+    ['https://baozimh.org/manga/x/174', '第174话-被追放的转生重骑士用游戏知识开无双', '被追放的转生重骑士用游戏知识开无双', 174],
+    ['https://manhuascans.org/manga/timid-palette/8336-9245945-79', 'Chapter 79-Timid Palette', 'Timid Palette', 79],
+    ['https://www.goodtoon016.com/manga/gt-17364/475/', '호랑이 형님 - 3부139화 아린을 향해', '호랑이 형님', 139],
+    ['https://www.mgeko.cc/reader/en/2lrb-the-wizard-s-notes-chapter-1-eng-li/', "Manga: The Wizard's Notes Chapter - 1-eng-li", "The Wizard's Notes", 1],
+    ['https://www.webtoons.com/en/romance/have-an-affair-with-me/episode-5/viewer?title_no=1&episode_no=5', 'Episode 5', 'Have An Affair With Me', 5],
+  ];
+  it.each(real)('real site: %s', (url, title, series, chapter) => {
+    const d = detect({ url, title });
+    expect(d?.seriesTitle).toBe(series);
+    expect(d?.chapter).toBe(chapter);
+    expect(d!.score).toBeGreaterThanOrEqual(3);
+  });
+
   it('is confident on typical scan sites', () => {
     expect(detect({ url: cases[1]![0], title: cases[1]![1] })!.score).toBeGreaterThanOrEqual(AUTO_SCORE);
   });
