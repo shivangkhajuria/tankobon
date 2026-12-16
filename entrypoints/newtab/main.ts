@@ -938,6 +938,14 @@ function renderSettings() {
     h('h3', {}, 'Covers'),
     toggle('Real cover art', settings.covers === 'on', (on) => { void setCovers(on ? 'on' : 'off'); renderSettings(); }, 'From AniList. Only series titles are sent.'),
 
+    h('h3', {}, 'Support Tankobon'),
+    h(
+      'div',
+      { class: 's-row' },
+      h('span', { class: 's-label' }, 'Free, with no ads or tracking', h('small', {}, 'If it saves you time, you can chip in. Payments go through Razorpay.')),
+      h('a', { class: 'btn primary', href: 'https://rzp.io/rzp/FkV5zOZf', target: '_blank', rel: 'noreferrer' }, 'Support ♥'),
+    ),
+
     h('h3', {}, 'Your data'),
     h(
       'div',

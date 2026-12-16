@@ -1008,3 +1008,6 @@ body:has(.preview-bar:not([hidden])) .foot { padding-bottom: 80px; }
   dialog[open]::backdrop { animation: fade 0.18s ease; }
   .toast:not([hidden]), .preview-bar:not([hidden]) { animation: fade 0.2s ease; }
 }
+
+.foot .support-link { color: var(--accent); text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.s-row a.btn { text-decoration: none; flex: none; }
