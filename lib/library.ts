@@ -63,11 +63,36 @@ const INDEX_KEY = 'index';
 const SITES_KEY = 'sites';
 const SETTINGS_KEY = 'settings';
 
+export type HomeSection = 'quickLinks' | 'shelf' | 'recent' | 'dust' | 'added';
+
 export interface Settings {
   /** Real cover art via AniList: 'ask' until the user decides. */
   covers: 'ask' | 'on' | 'off';
+  // New tab dashboard preferences
+  theme: 'auto' | 'light' | 'dark' | 'ink';
+  accent: 'hanko' | 'indigo' | 'teal' | 'forest' | 'amber' | 'sakura';
+  clock: 'auto' | '12' | '24' | 'off';
+  /** Shown in the greeting ("Good evening, Name"). */
+  name: string;
+  density: 'comfortable' | 'compact';
+  /** Blurred cover of the last-read series behind the header. */
+  backdrop: boolean;
+  sections: Record<HomeSection, boolean>;
+  libraryView: 'grid' | 'board';
+  librarySort: 'recent' | 'title' | 'chapters' | 'added';
 }
-const DEFAULT_SETTINGS: Settings = { covers: 'ask' };
+export const DEFAULT_SETTINGS: Settings = {
+  covers: 'ask',
+  theme: 'auto',
+  accent: 'hanko',
+  clock: 'auto',
+  name: '',
+  density: 'comfortable',
+  backdrop: true,
+  sections: { quickLinks: true, shelf: true, recent: true, dust: true, added: true },
+  libraryView: 'grid',
+  librarySort: 'recent',
+};
 
 const store = () => browser.storage.local;
 
@@ -109,7 +134,8 @@ export async function getSite(domain: string): Promise<SiteState> {
 
 export async function getSettings(): Promise<Settings> {
   const { [SETTINGS_KEY]: v } = await store().get(SETTINGS_KEY);
-  return { ...DEFAULT_SETTINGS, ...(v as Partial<Settings> | undefined) };
+  const saved = (v ?? {}) as Partial<Settings>;
+  return { ...DEFAULT_SETTINGS, ...saved, sections: { ...DEFAULT_SETTINGS.sections, ...saved.sections } };
 }
 
 export function setSettings(patch: Partial<Settings>): Promise<Settings> {

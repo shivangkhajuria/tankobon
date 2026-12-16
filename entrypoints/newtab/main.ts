@@ -1,7 +1,8 @@
 import { browser } from 'wxt/browser';
-import { getSettings, listSeries, type Series, type Settings, type Status } from '@/lib/library';
-import { $, ago, coverThumb, formatChapter, fmtDay, fmtFull, fmtTime, h, hueOf, send, siteIcon, STATUS_LABEL } from '@/lib/ui';
+import { DEFAULT_SETTINGS, getSettings, listSeries, type HomeSection, type Series, type Settings, type Status } from '@/lib/library';
+import { nextChapterUrl } from '@/lib/nexturl';
 import { allReads, dayKey, heatmap, level, perDay, startOfDay, streaks, timeOfDay, topSeries, type Entry, type TimeOfDay } from '@/lib/stats';
+import { $, ago, coverThumb, formatChapter, fmtDay, fmtFull, fmtTime, h, hueOf, send, siteIcon, STATUS_LABEL } from '@/lib/ui';
 
 const COLUMNS: Array<{ status: Status; color: string }> = [
   { status: 'reading', color: 'var(--accent)' },
@@ -9,7 +10,21 @@ const COLUMNS: Array<{ status: Status; color: string }> = [
   { status: 'completed', color: '#2f9e6a' },
   { status: 'dropped', color: '#8a8478' },
 ];
+/** Accent colours: [light theme, dark theme]. */
+const ACCENTS: Record<Settings['accent'], { name: string; light: string; dark: string }> = {
+  hanko: { name: 'Hanko red', light: '#d93b22', dark: '#ff6a4d' },
+  indigo: { name: 'Indigo', light: '#4a52d6', dark: '#8f96ff' },
+  teal: { name: 'Teal', light: '#0d8781', dark: '#3fd0c6' },
+  forest: { name: 'Forest', light: '#2d8546', dark: '#5fd07f' },
+  amber: { name: 'Amber', light: '#b8720a', dark: '#f5b341' },
+  sakura: { name: 'Sakura', light: '#c9407a', dark: '#ff86b3' },
+};
+const TABS = ['home', 'library', 'history', 'stats'] as const;
+type Tab = (typeof TABS)[number];
+
 const SHELF_SIZE = 12;
+const RECENT_SESSIONS = 6;
+const QUICK_LINKS = 6;
 const HEAT_WEEKS = 52;
 const HISTORY_PAGE = 25;
 const DUST_DAYS = 14;
@@ -17,38 +32,120 @@ const DAY = 864e5;
 
 let library: Series[] = [];
 let query = '';
-let settings: Settings = { covers: 'ask' };
+let settings: Settings = DEFAULT_SETTINGS;
+let tab: Tab = 'home';
+let statusFilter: Status | 'all' = 'all';
+let siteFilter = '';
 let historyShown = HISTORY_PAGE;
 let detailId: string | undefined;
 const art = () => settings.covers === 'on';
+const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+const shortDomain = (d: string) => d.replace(/^www\./, '').replace(/\.[a-z]+$/, '');
 
-// ---------- Hero ----------
+// ---------- Appearance ----------
 
-function greeting(hour: number): string {
-  if (hour < 5) return 'Late-night reading?';
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
+function applyAppearance() {
+  const root = document.documentElement;
+  root.dataset.theme = settings.theme;
+  root.dataset.density = settings.density;
+  const a = ACCENTS[settings.accent] ?? ACCENTS.hanko;
+  root.style.setProperty('--accent-light', a.light);
+  root.style.setProperty('--accent-dark', a.dark);
+}
+
+// ---------- Header ----------
+
+function greeting(hour: number, name: string): string {
+  const who = name ? `, ${name}` : '';
+  if (hour < 5) return `Late-night reading${who}?`;
+  if (hour < 12) return `Good morning${who}`;
+  if (hour < 17) return `Good afternoon${who}`;
+  return `Good evening${who}`;
 }
 
 function renderClock() {
   const now = new Date();
-  $('#clock').textContent = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M$/i, '');
-  $('#greeting').textContent = greeting(now.getHours());
+  const clock = $('#clock');
+  clock.hidden = settings.clock === 'off';
+  if (!clock.hidden) {
+    const opts: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
+    if (settings.clock === '12') opts.hour12 = true;
+    if (settings.clock === '24') opts.hourCycle = 'h23';
+    const parts = new Intl.DateTimeFormat([], opts).formatToParts(now);
+    const time = parts.filter((p) => p.type !== 'dayPeriod').map((p) => p.value).join('').trim();
+    const period = parts.find((p) => p.type === 'dayPeriod')?.value;
+    clock.replaceChildren(time, period ? h('small', {}, period) : '');
+  }
+  $('#greeting').textContent = greeting(now.getHours(), settings.name.trim());
 }
 
 function renderSummary() {
   const el = $('#summary');
   if (!library.length) return el.replaceChildren('Your reading, remembered across every site.');
-  const weekAgo = Date.now() - 7 * 864e5;
+  const weekAgo = Date.now() - 7 * DAY;
   const chapters = library.reduce((n, s) => n + s.reads.filter((r) => r.at > weekAgo).length, 0);
   const reading = library.filter((s) => s.status === 'reading').length;
   const sites = new Set(library.flatMap((s) => Object.keys(s.sites))).size;
   el.replaceChildren(
     h('b', {}, String(chapters)), ` chapter${chapters === 1 ? '' : 's'} this week · `,
-    h('b', {}, String(reading)), ` series in progress · `,
+    h('b', {}, String(reading)), ` in progress · `,
     h('b', {}, String(sites)), ` site${sites === 1 ? '' : 's'}`,
   );
+}
+
+/** Sites by most recent read: [domain, lastReadAt, series count]. */
+function siteList(items: Series[]): Array<[string, { series: number; last: number }]> {
+  const byDomain = new Map<string, { series: number; last: number }>();
+  for (const s of items) {
+    for (const [domain, p] of Object.entries(s.sites)) {
+      const d = byDomain.get(domain) ?? { series: 0, last: 0 };
+      d.series++;
+      d.last = Math.max(d.last, p.lastReadAt);
+      byDomain.set(domain, d);
+    }
+  }
+  return [...byDomain].sort((a, b) => b[1].last - a[1].last);
+}
+
+function renderQuickLinks() {
+  const sites = settings.sections.quickLinks ? siteList(library).slice(0, QUICK_LINKS) : [];
+  const quick = $('#quick');
+  quick.hidden = sites.length === 0;
+  quick.replaceChildren(...sites.map(([domain]) => h('a', { class: 'quick-link', href: `https://${domain}/`, title: domain }, siteIcon(domain), h('span', {}, shortDomain(domain)))));
+}
+
+/** A soft, blurred copy of the last-read series' cover behind the header. */
+function renderBackdrop() {
+  const bg = $('#hero-bg');
+  const s = settings.backdrop && art() ? [...library].sort((a, b) => b.lastReadAt - a.lastReadAt).find((x) => x.cover && /^https:\/\//.test(x.cover.url)) : undefined;
+  const current = bg.querySelector('img')?.getAttribute('src');
+  if (!s) {
+    bg.replaceChildren();
+    $('#hero').classList.remove('has-backdrop');
+    return;
+  }
+  if (current === s.cover!.url) return;
+  const img = h('img', { alt: '', referrerpolicy: 'no-referrer', decoding: 'async', src: s.cover!.url });
+  img.addEventListener('load', () => $('#hero').classList.add('has-backdrop'));
+  img.addEventListener('error', () => {
+    img.remove();
+    $('#hero').classList.remove('has-backdrop');
+  });
+  bg.replaceChildren(img);
+}
+
+// ---------- Tabs ----------
+
+function setTab(next: Tab, push = true) {
+  tab = next;
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#tabs [data-tab]')) {
+    const on = b.dataset.tab === tab;
+    b.setAttribute('aria-selected', String(on));
+    b.tabIndex = on ? 0 : -1;
+  }
+  for (const p of document.querySelectorAll<HTMLElement>('.panel')) p.hidden = p.dataset.panel !== tab;
+  if (push) history.replaceState(null, '', tab === 'home' ? location.pathname : `#${tab}`);
+  render();
 }
 
 // ---------- Filtering ----------
@@ -63,46 +160,128 @@ function lastSite(s: Series): string {
   return Object.entries(s.sites).sort((a, b) => b[1].lastReadAt - a[1].lastReadAt)[0]?.[0] ?? '';
 }
 
-// ---------- Continue reading ----------
+// ---------- Covers ----------
 
-/** Real cover art when the user turned covers on and AniList had a confident match. */
-function coverArt(s: Series): HTMLElement | undefined {
-  if (settings.covers !== 'on' || !s.cover || !/^https:\/\//.test(s.cover.url)) return undefined;
-  const img = h('img', { class: 'cover-art', alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', src: s.cover.url }) as HTMLImageElement;
-  // If the image can't load (offline, removed), fall back to the drawn cover.
-  img.addEventListener('error', () => {
-    img.closest('.cover')?.classList.remove('has-art');
-    img.remove();
-  });
-  return img;
+/** Drawn cover (title on a coloured volume), or real art when covers are on. */
+function cover(s: Series, withNumber: boolean): HTMLElement {
+  const el = h('div', { class: 'cover', style: `--h:${hueOf(s.title)}` }, h('span', { class: 'cover-title' }, s.title));
+  if (withNumber) el.append(h('span', { class: 'cover-num' }, h('small', {}, 'CH.'), h('strong', {}, formatChapter(s.lastChapter))));
+  if (art() && s.cover && /^https:\/\//.test(s.cover.url)) {
+    const img = h('img', { class: 'cover-art', alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', src: s.cover.url });
+    img.addEventListener('error', () => {
+      el.classList.remove('has-art');
+      img.remove();
+    });
+    el.classList.add('has-art');
+    el.prepend(img);
+  }
+  return el;
 }
+
+// ---------- Home: continue reading ----------
 
 function volume(s: Series): HTMLElement {
   const domain = lastSite(s);
-  const art = coverArt(s);
+  const next = nextChapterUrl(s.lastUrl, s.lastChapter);
   return h(
-    'a',
-    { class: 'volume', href: s.lastUrl, title: `Continue ${s.title} · ${s.lastLabel} on ${domain}` },
+    'div',
+    { class: 'volume' },
+    h('a', { class: 'cover-link', href: s.lastUrl, title: `Continue ${s.title} · ${s.lastLabel} on ${domain}` }, cover(s, true), h('span', { class: 'cover-go' }, 'Continue')),
+    next ? h('a', { class: 'next-pill', href: next, title: `Open chapter ${formatChapter(s.lastChapter + 1)} (worked out from the last chapter's address)` }, `Ch. ${formatChapter(s.lastChapter + 1)} ›`) : null,
     h(
       'div',
-      { class: art ? 'cover has-art' : 'cover', style: `--h:${hueOf(s.title)}` },
-      art ?? '',
-      h('span', { class: 'cover-title' }, s.title),
-      h('span', { class: 'cover-num' }, h('small', {}, 'CH.'), h('strong', {}, formatChapter(s.lastChapter))),
-      h('span', { class: 'cover-go' }, 'Continue →'),
+      { class: 'vol-meta' },
+      h('button', { class: 'name link', type: 'button', title: `Details for ${s.title}`, onclick: () => openDetail(s.id) }, s.title),
+      h('div', { class: 'sub', title: `Last read ${fmtFull(s.lastReadAt)}` }, siteIcon(domain), `${shortDomain(domain)} · ${ago(s.lastReadAt)}`),
     ),
-    h('div', { class: 'vol-meta' }, h('div', { class: 'name' }, s.title), h('div', { class: 'sub' }, siteIcon(domain), `${domain.replace(/\.[a-z]+$/, '')} · ${ago(s.lastReadAt)}`)),
   );
 }
 
 function renderShelf(items: Series[]) {
-  const reading = items.filter((s) => s.status === 'reading');
-  $('#continue').hidden = reading.length === 0;
+  const reading = items.filter((s) => s.status === 'reading').sort((a, b) => b.lastReadAt - a.lastReadAt);
+  $('#continue').hidden = !settings.sections.shelf || reading.length === 0;
   $('#continue-count').textContent = reading.length > SHELF_SIZE ? `${SHELF_SIZE} of ${reading.length}` : '';
   $('#shelf').replaceChildren(...reading.slice(0, SHELF_SIZE).map(volume));
+  updateShelfArrows();
 }
 
-// ---------- Board ----------
+function updateShelfArrows() {
+  const shelf = $('#shelf');
+  const overflow = shelf.scrollWidth > shelf.clientWidth + 4;
+  // Scroll snapping can leave a few pixels of offset at either end.
+  $('.shelf-arrow.prev').hidden = !overflow || shelf.scrollLeft <= 12;
+  $('.shelf-arrow.next').hidden = !overflow || shelf.scrollLeft + shelf.clientWidth >= shelf.scrollWidth - 12;
+}
+
+// ---------- Library: grid ----------
+
+function sorted(items: Series[]): Series[] {
+  const by: Record<Settings['librarySort'], (a: Series, b: Series) => number> = {
+    recent: (a, b) => b.lastReadAt - a.lastReadAt,
+    title: (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }),
+    chapters: (a, b) => b.reads.length - a.reads.length || b.lastReadAt - a.lastReadAt,
+    added: (a, b) => b.createdAt - a.createdAt,
+  };
+  return [...items].sort(by[settings.librarySort] ?? by.recent);
+}
+
+function card(s: Series): HTMLElement {
+  const next = nextChapterUrl(s.lastUrl, s.lastChapter);
+  const domain = lastSite(s);
+  return h(
+    'article',
+    { class: 'card', 'data-id': s.id },
+    h('button', { class: 'card-cover', type: 'button', 'aria-label': `Details for ${s.title}`, onclick: () => openDetail(s.id) }, cover(s, false), h('span', { class: `pill st-${s.status}` }, STATUS_LABEL[s.status])),
+    h('button', { class: 'card-title link', type: 'button', title: s.title, onclick: () => openDetail(s.id) }, s.title),
+    h('div', { class: 'card-sub', title: `Last read ${fmtFull(s.lastReadAt)} on ${domain}` }, siteIcon(domain), `${s.lastLabel} · ${ago(s.lastReadAt)}`),
+    h(
+      'div',
+      { class: 'card-actions' },
+      h('a', { class: 'mini-btn', href: s.lastUrl }, 'Continue'),
+      next ? h('a', { class: 'mini-btn', href: next, title: `Chapter ${formatChapter(s.lastChapter + 1)}` }, 'Next ›') : null,
+    ),
+  );
+}
+
+function renderLibrary(items: Series[]) {
+  $('#library-count').textContent = library.length ? String(library.length) : '';
+  const bySite = siteFilter ? items.filter((s) => siteFilter in s.sites) : items;
+
+  // Status chips with counts
+  const count = (st: Status | 'all') => (st === 'all' ? bySite.length : bySite.filter((s) => s.status === st).length);
+  const board = settings.libraryView === 'board';
+  $('#status-filter').hidden = board;
+  $('#status-filter').replaceChildren(
+    ...(['all', ...COLUMNS.map((c) => c.status)] as Array<Status | 'all'>).map((st) =>
+      h('button', { type: 'button', class: 'chip-btn', 'aria-pressed': String(statusFilter === st), onclick: () => { statusFilter = st; render(); } }, st === 'all' ? 'All' : STATUS_LABEL[st], h('span', { class: 'n' }, String(count(st)))),
+    ),
+  );
+
+  // Site filter (rebuilt only when the list of sites changes)
+  const sites = siteList(library).map(([d]) => d);
+  const sel = $<HTMLSelectElement>('#site-filter');
+  if (sel.dataset.sites !== sites.join('|')) {
+    sel.dataset.sites = sites.join('|');
+    sel.replaceChildren(h('option', { value: '' }, 'All sites'), ...sites.map((d) => h('option', { value: d }, d)));
+  }
+  if (siteFilter && !sites.includes(siteFilter)) siteFilter = '';
+  sel.value = siteFilter;
+  $<HTMLSelectElement>('#sort').value = settings.librarySort;
+  $<HTMLSelectElement>('#sort').disabled = board;
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === settings.libraryView));
+
+  $('#grid').hidden = board;
+  $('#board').hidden = !board;
+  $('#board-hint').hidden = !board;
+  if (board) {
+    $('#board').replaceChildren(...COLUMNS.map((c) => column(c.status, c.color, bySite)));
+  } else {
+    const list = sorted(statusFilter === 'all' ? bySite : bySite.filter((s) => s.status === statusFilter));
+    $('#grid').replaceChildren(...(list.length ? list.map(card) : [h('p', { class: 'muted grid-empty' }, library.length ? 'No series match these filters.' : 'Nothing here yet.')]));
+  }
+}
+
+// ---------- Library: board ----------
 
 function row(s: Series): HTMLElement {
   const sites = Object.entries(s.sites).sort((a, b) => b[1].lastReadAt - a[1].lastReadAt);
@@ -125,9 +304,7 @@ function row(s: Series): HTMLElement {
         'div',
         { class: 'sub' },
         h('span', { title: `Last read ${fmtFull(s.lastReadAt)}` }, `${s.lastLabel} · ${ago(s.lastReadAt)}`),
-        ...sites.slice(0, 3).map(([domain, p]) =>
-          h('a', { class: 'chip', href: p.lastUrl, title: `${p.lastLabel} on ${domain}` }, siteIcon(domain), domain.replace(/\.[a-z]+$/, '')),
-        ),
+        ...sites.slice(0, 3).map(([domain, p]) => h('a', { class: 'chip', href: p.lastUrl, title: `${p.lastLabel} on ${domain}` }, siteIcon(domain), shortDomain(domain))),
       ),
     ),
     select,
@@ -146,7 +323,7 @@ function row(s: Series): HTMLElement {
 }
 
 function column(status: Status, color: string, items: Series[]): HTMLElement {
-  const list = items.filter((s) => s.status === status);
+  const list = sorted(items.filter((s) => s.status === status));
   const col = h(
     'section',
     { class: 'col', 'data-status': status, 'aria-label': STATUS_LABEL[status] },
@@ -170,20 +347,15 @@ function column(status: Status, color: string, items: Series[]): HTMLElement {
   return col;
 }
 
-function renderBoard(items: Series[]) {
-  $('#board-wrap').hidden = library.length === 0;
-  $('#board').replaceChildren(...COLUMNS.map((c) => column(c.status, c.color, items)));
-}
-
 async function setStatus(id: string, status: Status) {
   const s = library.find((x) => x.id === id);
   if (!s || s.status === status) return;
-  s.status = status; // optimistic; storage change re-renders with the saved value
+  s.status = status; // optimistic; the storage change re-renders with the saved value
   render();
   await send({ type: 'updateSeries', id, patch: { status } });
 }
 
-// ---------- Activity ----------
+// ---------- Stats ----------
 
 const PERSONA_HINT: Record<TimeOfDay, string> = {
   'Early bird': 'most chapters before 10 am',
@@ -195,8 +367,6 @@ const PERSONA_HINT: Record<TimeOfDay, string> = {
 function tile(label: string, value: string, sub?: Node | string): HTMLElement {
   return h('div', { class: 'stat' }, h('div', { class: 'stat-label' }, label), h('div', { class: 'stat-value' }, value), sub ? h('div', { class: 'stat-sub' }, sub) : null);
 }
-
-const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
 
 function renderActivity(entries: Entry[]) {
   $('#activity-wrap').hidden = entries.length === 0;
@@ -257,6 +427,16 @@ function renderActivity(entries: Entry[]) {
   heat.scrollLeft = heat.scrollWidth; // narrow screens: show the most recent weeks
 }
 
+function renderSites(items: Series[]) {
+  const sites = siteList(items);
+  $('#sites-wrap').hidden = sites.length === 0;
+  $('#sites').replaceChildren(
+    ...sites.map(([domain, d]) =>
+      h('a', { class: 'site', href: `https://${domain}/` }, siteIcon(domain), h('div', {}, h('div', { class: 'domain' }, domain), h('div', { class: 'sub' }, `${d.series} series · ${ago(d.last)}`))),
+    ),
+  );
+}
+
 // ---------- History ----------
 
 interface Session {
@@ -296,20 +476,19 @@ function historyItem(sess: Session): HTMLElement {
         { class: 'h-sub' },
         h('a', { href: newest.url, title: `Open ${newest.label} on ${newest.domain}` }, label),
         n > 1 ? h('span', { class: 'muted' }, ` · ${n} chapters`) : null,
-        ...domains.map((d) => h('span', { class: 'chip static' }, siteIcon(d), d.replace(/\.[a-z]+$/, ''))),
+        ...domains.map((d) => h('span', { class: 'chip static' }, siteIcon(d), shortDomain(d))),
       ),
     ),
   );
 }
 
-function renderHistory(entries: Entry[]) {
+/** History grouped by day into `target`, limited to `limit` entries (back-to-back chapters count as one). */
+function renderHistoryInto(target: HTMLElement, entries: Entry[], limit: number): boolean {
   const all = sessions(entries);
-  $('#history-count').textContent = entries.length ? `${plural(entries.length, 'chapter')} logged` : '';
-  const shown = all.slice(0, historyShown);
   const groups: HTMLElement[] = [];
   let day = '';
   let list: HTMLElement | undefined;
-  for (const sess of shown) {
+  for (const sess of all.slice(0, limit)) {
     const key = dayKey(sess.reads[0]!.at);
     if (key !== day) {
       day = key;
@@ -319,11 +498,11 @@ function renderHistory(entries: Entry[]) {
     }
     list!.append(historyItem(sess));
   }
-  $('#history').replaceChildren(...(groups.length ? groups : [h('p', { class: 'muted' }, 'No chapters match.')]));
-  $('#history-more').hidden = all.length <= historyShown;
+  target.replaceChildren(...(groups.length ? groups : [h('p', { class: 'muted' }, query ? 'No chapters match.' : 'Nothing read yet.')]));
+  return all.length > limit;
 }
 
-// ---------- Side lists ----------
+// ---------- Home: side lists ----------
 
 function miniItem(s: Series, sub: string, subTitle: string): HTMLElement {
   return h(
@@ -336,16 +515,26 @@ function miniItem(s: Series, sub: string, subTitle: string): HTMLElement {
 
 function renderSide(items: Series[]) {
   const now = Date.now();
-  const dust = items
-    .filter((s) => s.status === 'reading' && now - s.lastReadAt > DUST_DAYS * DAY)
-    .sort((a, b) => a.lastReadAt - b.lastReadAt)
-    .slice(0, 6);
+  const dust = settings.sections.dust
+    ? items.filter((s) => s.status === 'reading' && now - s.lastReadAt > DUST_DAYS * DAY).sort((a, b) => a.lastReadAt - b.lastReadAt).slice(0, 5)
+    : [];
   $('#dust-wrap').hidden = dust.length === 0;
   $('#dust').replaceChildren(...dust.map((s) => miniItem(s, `${s.lastLabel} · ${ago(s.lastReadAt)}`, `Last read ${fmtFull(s.lastReadAt)}`)));
 
-  const added = [...items].sort((a, b) => b.createdAt - a.createdAt).slice(0, 5);
+  const added = settings.sections.added ? [...items].sort((a, b) => b.createdAt - a.createdAt).slice(0, 5) : [];
   $('#new-wrap').hidden = added.length === 0;
   $('#new').replaceChildren(...added.map((s) => miniItem(s, `Added ${fmtDay(s.createdAt).replace(/^(Today|Yesterday)$/, (m) => m.toLowerCase())}`, `First read ${fmtFull(s.createdAt)}`)));
+}
+
+function renderHome(items: Series[], entries: Entry[]) {
+  renderShelf(items);
+  const showRecent = settings.sections.recent && entries.length > 0;
+  $('#recent-wrap').hidden = !showRecent;
+  if (showRecent) renderHistoryInto($('#recent'), entries, RECENT_SESSIONS);
+  renderSide(items);
+  const sideEmpty = $('#dust-wrap').hidden && $('#new-wrap').hidden;
+  $('#home-split').hidden = !showRecent && sideEmpty;
+  $('#home-split').classList.toggle('single', !showRecent || sideEmpty);
 }
 
 // ---------- Series detail ----------
@@ -366,6 +555,7 @@ function renderDetail() {
   }
   const reads = [...s.reads].sort((a, b) => b.at - a.at);
   const sites = Object.entries(s.sites).sort((a, b) => b[1].lastReadAt - a[1].lastReadAt);
+  const next = nextChapterUrl(s.lastUrl, s.lastChapter);
   const select = h('select', { 'aria-label': 'Status' }, ...COLUMNS.map((c) => h('option', { value: c.status, selected: c.status === s.status }, STATUS_LABEL[c.status])));
   select.addEventListener('change', () => setStatus(s.id, select.value as Status));
 
@@ -390,9 +580,10 @@ function renderDetail() {
         h(
           'div',
           { class: 'd-actions' },
-          h('a', { class: 'btn primary', href: s.lastUrl }, `Continue ${s.lastLabel} →`),
+          h('a', { class: 'btn primary', href: s.lastUrl }, `Continue ${s.lastLabel}`),
+          next ? h('a', { class: 'btn', href: next, title: "Worked out from the last chapter's address" }, `Next: Chapter ${formatChapter(s.lastChapter + 1)} ›`) : null,
           select,
-          s.cover?.sourceUrl ? h('a', { class: 'btn', href: s.cover.sourceUrl, target: '_blank', rel: 'noreferrer' }, 'AniList ↗') : null,
+          s.cover?.sourceUrl ? h('a', { class: 'btn ghost', href: s.cover.sourceUrl, target: '_blank', rel: 'noreferrer' }, 'AniList ↗') : null,
         ),
       ),
     ),
@@ -404,7 +595,7 @@ function renderDetail() {
         h('tr', {}, h('td', {}, h('span', { class: 'chip static' }, siteIcon(domain), domain)), h('td', {}, h('a', { href: p.lastUrl }, p.lastLabel)), h('td', { class: 'muted', title: fmtFull(p.lastReadAt) }, `${fmtDay(p.lastReadAt)}, ${fmtTime(p.lastReadAt)}`)),
       ),
     ),
-    h('h3', {}, `Chapter history`),
+    h('h3', {}, 'Chapter history'),
     h(
       'ol',
       { class: 'd-reads' },
@@ -415,40 +606,100 @@ function renderDetail() {
   );
 }
 
-// ---------- Sites ----------
+// ---------- Settings ----------
 
-function renderSites(items: Series[]) {
-  const byDomain = new Map<string, { series: number; last: number }>();
-  for (const s of items) {
-    for (const [domain, p] of Object.entries(s.sites)) {
-      const d = byDomain.get(domain) ?? { series: 0, last: 0 };
-      d.series++;
-      d.last = Math.max(d.last, p.lastReadAt);
-      byDomain.set(domain, d);
-    }
-  }
-  const sorted = [...byDomain].sort((a, b) => b[1].last - a[1].last);
-  $('#sites-wrap').hidden = sorted.length === 0;
-  $('#sites').replaceChildren(
-    ...sorted.map(([domain, d]) =>
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+let pending: Partial<Settings> = {};
+/** Apply a change now; save it shortly after (changes made in quick succession are saved together). */
+function updateSettings(patch: Partial<Settings>, { rerender = true, delay = 0 } = {}) {
+  settings = { ...settings, ...patch };
+  pending = { ...pending, ...patch };
+  applyAppearance();
+  renderClock();
+  if (rerender) render();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const p = pending;
+    pending = {};
+    void send({ type: 'setSettings', patch: p });
+  }, delay);
+}
+
+function segmented<T extends string>(label: string, name: string, options: Array<[T, string]>, value: T, onChange: (v: T) => void): HTMLElement {
+  return h(
+    'div',
+    { class: 's-row' },
+    h('span', { class: 's-label', id: `lbl-${name}` }, label),
+    h(
+      'div',
+      { class: 'seg text', role: 'radiogroup', 'aria-labelledby': `lbl-${name}` },
+      ...options.map(([v, text]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(v === value), onclick: () => onChange(v) }, text)),
+    ),
+  );
+}
+
+function toggle(label: string, checked: boolean, onChange: (on: boolean) => void, hint?: string): HTMLElement {
+  const input = h('input', { type: 'checkbox', checked, class: 'switch' }) as HTMLInputElement;
+  input.addEventListener('change', () => onChange(input.checked));
+  return h('label', { class: 's-row toggle' }, h('span', { class: 's-label' }, label, hint ? h('small', {}, hint) : null), input);
+}
+
+const SECTION_LABEL: Record<HomeSection, string> = {
+  quickLinks: 'Quick links to your sites',
+  shelf: 'Continue reading',
+  recent: 'Recently read',
+  dust: 'Gathering dust',
+  added: 'Recently added',
+};
+
+function renderSettings() {
+  const dlg = $<HTMLDialogElement>('#settings');
+  const name = h('input', { type: 'text', value: settings.name, placeholder: 'Your name', maxlength: '30', 'aria-label': 'Your name', class: 's-input' }) as HTMLInputElement;
+  name.addEventListener('input', () => updateSettings({ name: name.value }, { rerender: false, delay: 400 }));
+
+  dlg.replaceChildren(
+    h('button', { class: 'd-close', type: 'button', 'aria-label': 'Close', onclick: () => dlg.close() }, '×'),
+    h('h2', { id: 'settings-title' }, 'Settings'),
+
+    h('h3', {}, 'Appearance'),
+    segmented('Theme', 'theme', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark'], ['ink', 'Ink']], settings.theme, (theme) => { updateSettings({ theme }); renderSettings(); }),
+    h(
+      'div',
+      { class: 's-row' },
+      h('span', { class: 's-label', id: 'lbl-accent' }, 'Accent'),
       h(
-        'a',
-        { class: 'site', href: `https://${domain}/` },
-        siteIcon(domain),
-        h('div', {}, h('div', { class: 'domain' }, domain), h('div', { class: 'sub' }, `${d.series} series · ${ago(d.last)}`)),
+        'div',
+        { class: 'swatches', role: 'radiogroup', 'aria-labelledby': 'lbl-accent' },
+        ...(Object.entries(ACCENTS) as Array<[Settings['accent'], (typeof ACCENTS)[Settings['accent']]]>).map(([key, a]) =>
+          h('button', { type: 'button', role: 'radio', class: 'swatch', title: a.name, 'aria-label': a.name, 'aria-checked': String(settings.accent === key), style: `--sw:${a.light};--sw-d:${a.dark}`, onclick: () => { updateSettings({ accent: key }); renderSettings(); } }),
+        ),
       ),
+    ),
+    segmented('Density', 'density', [['comfortable', 'Comfortable'], ['compact', 'Compact']], settings.density, (density) => { updateSettings({ density }); renderSettings(); }),
+
+    h('h3', {}, 'Header'),
+    h('div', { class: 's-row' }, h('span', { class: 's-label' }, 'Greeting name'), name),
+    segmented('Clock', 'clock', [['auto', 'Auto'], ['12', '12-hour'], ['24', '24-hour'], ['off', 'Off']], settings.clock, (clock) => { updateSettings({ clock }); renderSettings(); }),
+    toggle('Cover backdrop', settings.backdrop, (backdrop) => updateSettings({ backdrop }), settings.covers === 'on' ? 'Blurred cover of your latest series' : 'Needs real covers turned on'),
+
+    h('h3', {}, 'Home'),
+    ...(Object.keys(SECTION_LABEL) as HomeSection[]).map((key) => toggle(SECTION_LABEL[key], settings.sections[key], (on) => updateSettings({ sections: { ...settings.sections, [key]: on } }))),
+
+    h('h3', {}, 'Covers'),
+    toggle('Real cover art', settings.covers === 'on', (on) => { void setCovers(on ? 'on' : 'off'); renderSettings(); }, 'From AniList. Only series titles are sent.'),
+
+    h('h3', {}, 'Your data'),
+    h(
+      'div',
+      { class: 's-actions' },
+      h('button', { type: 'button', class: 'btn', onclick: openManage }, 'Backup & restore'),
+      h('a', { class: 'btn ghost', href: 'https://tankobon.pages.dev/support/', target: '_blank', rel: 'noreferrer' }, 'Help'),
+      h('a', { class: 'btn ghost', href: 'https://tankobon.pages.dev/privacy/', target: '_blank', rel: 'noreferrer' }, 'Privacy'),
     ),
   );
 }
 
 // ---------- Render ----------
-
-function renderCoverControls() {
-  $('#covers-offer').hidden = !(settings.covers === 'ask' && library.length > 0);
-  const toggle = $('#covers-toggle');
-  toggle.textContent = settings.covers === 'on' ? 'Turn off real covers' : 'Show real covers';
-  toggle.hidden = settings.covers === 'ask';
-}
 
 async function setCovers(covers: Settings['covers']) {
   settings = { ...settings, covers };
@@ -458,24 +709,40 @@ async function setCovers(covers: Settings['covers']) {
 
 function render() {
   const items = library.filter(matches);
-  renderSummary();
-  renderCoverControls();
-  $('#empty').hidden = library.length > 0;
-  $('#no-results').hidden = !(library.length && query && items.length === 0);
-  renderShelf(items);
   const entries = allReads(items);
-  renderActivity(query ? allReads(library) : entries);
-  $('#split').hidden = library.length === 0;
-  renderHistory(entries);
-  renderSide(items);
-  renderBoard(items);
-  renderSites(items);
+  renderSummary();
+  renderQuickLinks();
+  renderBackdrop();
+  $('#covers-offer').hidden = !(settings.covers === 'ask' && library.length > 0 && tab === 'home');
+  $('#empty').hidden = library.length > 0;
+  $('#tabs').hidden = library.length === 0;
+  $('#no-results').hidden = !(library.length && query && items.length === 0);
+
+  if (tab === 'home') renderHome(items, entries);
+  if (tab === 'library') renderLibrary(items);
+  if (tab === 'history') {
+    $('#history-count').textContent = entries.length ? `${plural(entries.length, 'chapter')} logged` : '';
+    $('#history-more').hidden = !renderHistoryInto($('#history'), entries, historyShown);
+  }
+  if (tab === 'stats') {
+    renderActivity(query ? allReads(library) : entries);
+    renderSites(items);
+  }
+  $('#library-count').textContent = library.length ? String(library.length) : '';
   if (detailId && $<HTMLDialogElement>('#detail').open) renderDetail();
 }
 
 async function load() {
   [library, settings] = await Promise.all([listSeries(), getSettings()]);
+  settings = { ...settings, ...pending }; // keep changes not yet saved
+  applyAppearance();
+  renderClock();
   render();
+}
+
+function openManage(e?: Event) {
+  e?.preventDefault();
+  void browser.tabs.create({ url: browser.runtime.getURL('/popup.html?full=1') });
 }
 
 // ---------- Wiring ----------
@@ -483,11 +750,12 @@ async function load() {
 const q = $<HTMLInputElement>('#q');
 q.addEventListener('input', () => {
   query = q.value.trim();
-  render();
+  if (query && tab === 'home') setTab('library');
+  else render();
 });
 document.addEventListener('keydown', (e) => {
-  const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement;
-  if (e.key === '/' && !typing) {
+  const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement;
+  if (e.key === '/' && !typing && !document.querySelector('dialog[open]')) {
     e.preventDefault();
     q.focus();
   } else if (e.key === 'Escape' && document.activeElement === q) {
@@ -498,35 +766,67 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-$('#manage').addEventListener('click', (e) => {
-  e.preventDefault();
-  void browser.tabs.create({ url: browser.runtime.getURL('/popup.html?full=1') });
+// Tabs: click, arrow keys, and #hash links
+$('#tabs').addEventListener('click', (e) => {
+  const b = (e.target as Element).closest<HTMLButtonElement>('[data-tab]');
+  if (b) setTab(b.dataset.tab as Tab);
+});
+$('#tabs').addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+  const i = TABS.indexOf(tab);
+  const next = TABS[(i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length]!;
+  setTab(next);
+  $<HTMLButtonElement>(`#tabs [data-tab="${next}"]`).focus();
+});
+const tabFromHash = (): Tab => (TABS as readonly string[]).includes(location.hash.slice(1)) ? (location.hash.slice(1) as Tab) : 'home';
+window.addEventListener('hashchange', () => setTab(tabFromHash(), false));
+
+// Library toolbar
+for (const b of document.querySelectorAll<HTMLButtonElement>('[data-view]')) {
+  b.addEventListener('click', () => updateSettings({ libraryView: b.dataset.view as Settings['libraryView'] }));
+}
+$<HTMLSelectElement>('#sort').addEventListener('change', (e) => updateSettings({ librarySort: (e.target as HTMLSelectElement).value as Settings['librarySort'] }));
+$<HTMLSelectElement>('#site-filter').addEventListener('change', (e) => {
+  siteFilter = (e.target as HTMLSelectElement).value;
+  render();
 });
 
+// Shelf arrows
+const shelf = $('#shelf');
+shelf.addEventListener('scroll', updateShelfArrows, { passive: true });
+window.addEventListener('resize', updateShelfArrows);
+$('.shelf-arrow.prev').addEventListener('click', () => shelf.scrollBy({ left: -shelf.clientWidth * 0.8, behavior: 'smooth' }));
+$('.shelf-arrow.next').addEventListener('click', () => shelf.scrollBy({ left: shelf.clientWidth * 0.8, behavior: 'smooth' }));
+
+$('#manage').addEventListener('click', openManage);
 $('#history-more').addEventListener('click', () => {
   historyShown += HISTORY_PAGE * 2;
   render();
 });
-$<HTMLDialogElement>('#detail').addEventListener('click', (e) => {
-  const dlg = e.currentTarget as HTMLDialogElement;
-  if (e.target === dlg) dlg.close(); // click on the backdrop
-});
+
+// Dialogs: close on backdrop click
+for (const id of ['#detail', '#settings']) {
+  $<HTMLDialogElement>(id).addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) (e.currentTarget as HTMLDialogElement).close();
+  });
+}
 $<HTMLDialogElement>('#detail').addEventListener('close', () => (detailId = undefined));
+$('#open-settings').addEventListener('click', () => {
+  renderSettings();
+  $<HTMLDialogElement>('#settings').showModal();
+});
 
 $('#covers-yes').addEventListener('click', () => void setCovers('on'));
 $('#covers-no').addEventListener('click', () => void setCovers('off'));
-$('#covers-toggle').addEventListener('click', (e) => {
-  e.preventDefault();
-  void setCovers(settings.covers === 'on' ? 'off' : 'on');
-});
 
 browser.storage.onChanged.addListener((_, area) => {
-  if (area === 'local') void load().then(() => {
+  if (area === 'local') void load();
+});
+
+setInterval(renderClock, 15_000);
+tab = tabFromHash();
+void load().then(() => {
+  setTab(tab, false);
   // Pick up series added while covers were off, or restored from a backup.
   if (settings.covers === 'on') void send({ type: 'fetchCovers' });
 });
-});
-
-renderClock();
-setInterval(renderClock, 15_000);
-void load();

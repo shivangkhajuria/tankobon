@@ -98,35 +98,69 @@ const nt = await ctx.newPage();
 await nt.setViewportSize({ width: 1280, height: 900 });
 await nt.goto(`chrome-extension://${extId}/newtab.html`);
 await nt.waitForSelector('.volume');
+const tabTo = async (name) => { await nt.click(`#tabs [data-tab="${name}"]`); await wait(150); };
 const shelf = await nt.locator('#shelf').innerText();
 check(shelf.includes('Solo Leveling') && shelf.includes('121'), 'new tab shelf shows Solo Leveling at chapter 121');
-check((await nt.locator('.volume', { hasText: 'Solo Leveling' }).getAttribute('href'))?.includes('chapter-121'), 'cover links straight to the last chapter read');
-check((await nt.locator('[data-status="reading"] .row').count()) === 2, 'board lists both series under Reading');
-check((await nt.locator('.site').count()) === 2, 'reading sites section lists both sites');
-const history = await nt.locator('#history').innerText();
-check(history.includes('Today') && history.includes('Solo Leveling') && history.includes('Nano Machine'), 'history lists today\'s chapters');
-check(/Chapters 120 → 121/.test(history), 'history groups back-to-back chapters of one series');
-check((await nt.locator('.stat').count()) === 5 && (await nt.locator('.stat', { hasText: 'All time' }).innerText()).includes('3 chapters'), 'activity tiles count every chapter');
-check((await nt.locator('.heat i.today').getAttribute('class'))?.includes('l4'), 'heatmap marks today as the busiest day');
+const vol = nt.locator('.volume', { hasText: 'Solo Leveling' });
+check((await vol.locator('a.cover-link').getAttribute('href'))?.includes('chapter-121'), 'cover links straight to the last chapter read');
+check((await vol.locator('a.next-pill').getAttribute('href'))?.includes('chapter-122'), 'next chapter link is worked out from the URL');
+check((await nt.locator('.quick-link').count()) === 2, 'quick links list both reading sites');
+const recent = await nt.locator('#recent').innerText();
+check(recent.includes('Solo Leveling') && /Chapters 120 → 121/.test(recent), 'home shows recent reading, grouped');
 check(await nt.locator('#covers-offer').isVisible(), 'covers are offered, not on by default');
 
-await nt.locator('.row', { hasText: 'Solo Leveling' }).locator('.sub').first().click();
+await tabTo('library');
+check(nt.url().endsWith('#library') && (await nt.locator('#grid .card').count()) === 2, 'library tab shows a grid of both series');
+await nt.locator('#status-filter button', { hasText: 'Completed' }).click();
+check((await nt.locator('#grid .card').count()) === 0, 'status filter narrows the grid');
+await nt.locator('#status-filter button', { hasText: 'All' }).click();
+await nt.selectOption('#sort', 'title');
+await wait(400);
+check((await nt.locator('#grid .card-title').first().innerText()) === 'Nano Machine', 'sort by title reorders the grid');
+
+await nt.locator('#grid .card', { hasText: 'Solo Leveling' }).locator('.card-cover').click();
 await nt.waitForSelector('#detail[open]');
 const detail = await nt.locator('#detail').innerText();
-check(detail.includes('Solo Leveling') && detail.includes('Chapter 121') && detail.includes('Chapter 120') && detail.includes('127.0.0.1'), 'series panel shows chapter history and sites');
+check(detail.includes('Solo Leveling') && detail.includes('Chapter 121') && detail.includes('Chapter 120') && detail.includes('127.0.0.1') && detail.includes('Next: Chapter 122'), 'series panel shows chapter history, sites and next chapter');
 await nt.keyboard.press('Escape');
 check(!(await nt.locator('#detail').evaluate((d) => d.open)), 'series panel closes with Escape');
 
+await nt.click('[data-view="board"]');
+await wait(200);
+check((await nt.locator('[data-status="reading"] .row').count()) === 2, 'board lists both series under Reading');
 await nt.locator('.row', { hasText: 'Nano Machine' }).dragTo(nt.locator('[data-status="completed"]'));
 await wait(600);
 lib = await library();
 check(lib.find((s) => s.title === 'Nano Machine')?.status === 'completed', 'dragging a series to Completed saves its status');
 check((await nt.locator('[data-status="completed"] .row').count()) === 1, 'board re-renders with the series in Completed');
 
+await tabTo('history');
+const history = await nt.locator('#history').innerText();
+check(history.includes('Today') && history.includes('Solo Leveling') && history.includes('Nano Machine'), 'history lists today\'s chapters');
+check(/Chapters 120 → 121/.test(history), 'history groups back-to-back chapters of one series');
+
+await tabTo('stats');
+check((await nt.locator('.site').count()) === 2, 'reading sites section lists both sites');
+check((await nt.locator('.stat').count()) === 5 && (await nt.locator('.stat', { hasText: 'All time' }).innerText()).includes('3 chapters'), 'activity tiles count every chapter');
+check((await nt.locator('.heat i.today').getAttribute('class'))?.includes('l4'), 'heatmap marks today as the busiest day');
+
+await tabTo('home');
 await nt.fill('#q', 'nano');
 await wait(200);
-check((await nt.locator('.row').count()) === 1 && (await nt.locator('.volume').count()) === 0, 'search filters the dashboard');
+check(nt.url().endsWith('#library') && (await nt.locator('.row').count()) === 1, 'searching from Home jumps to a filtered library');
 await nt.fill('#q', '');
+
+await nt.click('#open-settings');
+await nt.waitForSelector('#settings[open]');
+await nt.locator('#settings [role="radio"]', { hasText: 'Dark' }).click();
+await nt.locator('#settings .swatch[aria-label="Teal"]').click();
+await nt.locator('#settings input.s-input').fill('Reader');
+await wait(700);
+const saved = await sw.evaluate(async () => (await chrome.storage.local.get('settings')).settings);
+check(saved?.theme === 'dark' && saved?.accent === 'teal' && saved?.name === 'Reader', 'settings save theme, accent and name');
+check((await nt.evaluate(() => document.documentElement.dataset.theme)) === 'dark' && (await nt.locator('#greeting').innerText()).includes('Reader'), 'settings apply at once');
+await nt.keyboard.press('Escape');
+await nt.locator('#tabs [data-tab="home"]').click();
 await nt.screenshot({ path: path.join(outDir, 'newtab.png') });
 
 await ctx.close();

@@ -11,7 +11,7 @@
     <div class="tone" aria-hidden="true"></div>
 
     <header class="top">
-      <a class="brand" href="#" aria-label="Tankobon">
+      <a class="brand" href="#home" aria-label="Tankobon home">
         <img class="logo" src="/icon/48.png" alt="" width="30" height="30" />
         <span>Tankobon</span>
       </a>
@@ -20,23 +20,32 @@
         <input id="q" type="search" placeholder="Search your library" aria-label="Search your library" autocomplete="off" />
         <kbd>/</kbd>
       </label>
+      <button id="open-settings" class="icon-btn" type="button" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></svg>
+      </button>
     </header>
 
     <main>
-      <section class="hero">
-        <p id="clock" class="clock"></p>
-        <h1 id="greeting"></h1>
-        <p id="summary" class="summary"></p>
+      <section id="hero" class="hero">
+        <div id="hero-bg" class="hero-bg" aria-hidden="true"></div>
+        <div class="hero-inner">
+          <div class="hero-text">
+            <p id="clock" class="clock"></p>
+            <div>
+              <h1 id="greeting"></h1>
+              <p id="summary" class="summary"></p>
+            </div>
+          </div>
+          <nav id="quick" class="quick" aria-label="Your reading sites"></nav>
+        </div>
       </section>
 
-      <section id="empty" class="empty" hidden>
-        <h2>Your shelf is empty</h2>
-        <ol>
-          <li>Open a chapter on any reading site: Asura, MangaDex, Webtoons, anything.</li>
-          <li>Tankobon spots the series and chapter and saves it (look for <b>✓</b> on its icon).</li>
-          <li>Come back here to pick up where you left off, on whichever site you were reading.</li>
-        </ol>
-      </section>
+      <nav id="tabs" class="tabs" role="tablist" aria-label="Sections">
+        <button role="tab" data-tab="home" type="button">Home</button>
+        <button role="tab" data-tab="library" type="button">Library <span id="library-count" class="tab-count"></span></button>
+        <button role="tab" data-tab="history" type="button">History</button>
+        <button role="tab" data-tab="stats" type="button">Stats</button>
+      </nav>
 
       <section id="covers-offer" class="offer" hidden>
         <div>
@@ -49,28 +58,85 @@
         </div>
       </section>
 
-      <section id="continue" class="block" hidden>
-        <div class="block-head">
-          <h2>Continue reading</h2>
-          <span id="continue-count" class="muted"></span>
-        </div>
-        <div id="shelf" class="shelf"></div>
+      <section id="empty" class="empty" hidden>
+        <h2>Your shelf is empty</h2>
+        <ol>
+          <li>Open a chapter on any reading site: MangaDex, Webtoons, MANGA Plus, anything.</li>
+          <li>Tankobon spots the series and chapter and saves it (look for <b>✓</b> on its icon).</li>
+          <li>Come back here to pick up where you left off, on whichever site you were reading.</li>
+        </ol>
       </section>
 
-      <section id="activity-wrap" class="block" hidden>
-        <div class="block-head">
-          <h2>Your reading</h2>
-          <span id="heat-range" class="muted"></span>
-        </div>
-        <div id="stats" class="stats"></div>
-        <div class="heat-card">
-          <div id="heat" class="heat" role="img"></div>
-          <div class="heat-legend muted">Less <i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> More</div>
-        </div>
-      </section>
+      <!-- Home -->
+      <div class="panel" id="panel-home" data-panel="home" role="tabpanel">
+        <section id="continue" class="block" hidden>
+          <div class="block-head">
+            <h2>Continue reading</h2>
+            <span id="continue-count" class="muted"></span>
+          </div>
+          <div class="shelf-wrap">
+            <button class="shelf-arrow prev" type="button" aria-label="Scroll back">‹</button>
+            <div id="shelf" class="shelf"></div>
+            <button class="shelf-arrow next" type="button" aria-label="Scroll forward">›</button>
+          </div>
+        </section>
 
-      <div id="split" class="split" hidden>
-        <section id="history-wrap" class="block">
+        <div id="home-split" class="split">
+          <section id="recent-wrap" class="block">
+            <div class="block-head">
+              <h2>Recently read</h2>
+              <a href="#history" class="muted more-link">All history →</a>
+            </div>
+            <div id="recent" class="history"></div>
+          </section>
+          <aside class="side">
+            <section id="dust-wrap" class="block" hidden>
+              <div class="block-head">
+                <h2>Gathering dust</h2>
+                <span class="muted">Untouched for 2+ weeks</span>
+              </div>
+              <div id="dust" class="mini-list"></div>
+            </section>
+            <section id="new-wrap" class="block" hidden>
+              <div class="block-head">
+                <h2>Recently added</h2>
+              </div>
+              <div id="new" class="mini-list"></div>
+            </section>
+          </aside>
+        </div>
+      </div>
+
+      <!-- Library -->
+      <div class="panel" id="panel-library" data-panel="library" role="tabpanel" hidden>
+        <div class="toolbar">
+          <div class="seg" role="group" aria-label="View">
+            <button type="button" data-view="grid" aria-label="Grid view" title="Grid">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="9" rx="1.5" /><rect x="3" y="15" width="7" height="6" rx="1.5" /><rect x="14" y="15" width="7" height="6" rx="1.5" /></svg>
+            </button>
+            <button type="button" data-view="board" aria-label="Board view" title="Board">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="5" height="18" rx="1.5" /><rect x="10" y="3" width="5" height="12" rx="1.5" /><rect x="17" y="3" width="4" height="8" rx="1.5" /></svg>
+            </button>
+          </div>
+          <div id="status-filter" class="chips" role="group" aria-label="Status"></div>
+          <div class="toolbar-end">
+            <select id="site-filter" aria-label="Site"></select>
+            <select id="sort" aria-label="Sort">
+              <option value="recent">Last read</option>
+              <option value="title">Title A–Z</option>
+              <option value="chapters">Most chapters</option>
+              <option value="added">Recently added</option>
+            </select>
+          </div>
+        </div>
+        <p id="board-hint" class="muted hint">Drag a series to another column to change its status.</p>
+        <div id="grid" class="grid"></div>
+        <div id="board" class="board" hidden></div>
+      </div>
+
+      <!-- History -->
+      <div class="panel" id="panel-history" data-panel="history" role="tabpanel" hidden>
+        <section class="block first">
           <div class="block-head">
             <h2>History</h2>
             <span id="history-count" class="muted"></span>
@@ -78,47 +144,38 @@
           <div id="history" class="history"></div>
           <button id="history-more" class="btn more" type="button" hidden>Show more</button>
         </section>
-
-        <aside class="side">
-          <section id="dust-wrap" class="block" hidden>
-            <div class="block-head">
-              <h2>Gathering dust</h2>
-              <span class="muted">Reading, untouched for 2+ weeks</span>
-            </div>
-            <div id="dust" class="mini-list"></div>
-          </section>
-          <section id="new-wrap" class="block" hidden>
-            <div class="block-head">
-              <h2>Recently added</h2>
-            </div>
-            <div id="new" class="mini-list"></div>
-          </section>
-        </aside>
       </div>
 
-      <section id="board-wrap" class="block" hidden>
-        <div class="block-head">
-          <h2>Library</h2>
-          <span class="muted">Drag a series to another column to change its status</span>
-        </div>
-        <div id="board" class="board"></div>
-      </section>
-
-      <section id="sites-wrap" class="block" hidden>
-        <div class="block-head">
-          <h2>Your reading sites</h2>
-        </div>
-        <div id="sites" class="sites"></div>
-      </section>
+      <!-- Stats -->
+      <div class="panel" id="panel-stats" data-panel="stats" role="tabpanel" hidden>
+        <section id="activity-wrap" class="block first">
+          <div class="block-head">
+            <h2>Your reading</h2>
+            <span id="heat-range" class="muted"></span>
+          </div>
+          <div id="stats" class="stats"></div>
+          <div class="heat-card">
+            <div id="heat" class="heat" role="img"></div>
+            <div class="heat-legend muted">Less <i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> More</div>
+          </div>
+        </section>
+        <section id="sites-wrap" class="block">
+          <div class="block-head">
+            <h2>Your reading sites</h2>
+          </div>
+          <div id="sites" class="sites"></div>
+        </section>
+      </div>
 
       <p id="no-results" class="muted center" hidden>Nothing in your library matches that.</p>
     </main>
 
     <footer class="foot muted">
-      Stored only in this browser. <a id="manage" href="#">Backup &amp; restore</a> · <a href="#" id="covers-toggle" hidden></a>
+      Stored only in this browser · <a id="manage" href="#">Backup &amp; restore</a> · <a href="https://tankobon.pages.dev/support/" target="_blank" rel="noreferrer">Help</a>
     </footer>
 
     <dialog id="detail" class="detail" aria-labelledby="detail-title"></dialog>
+    <dialog id="settings" class="detail settings" aria-labelledby="settings-title"></dialog>
 
     <script type="module" src="./main.ts"></script>
   </body>
